@@ -65,10 +65,11 @@ public static class TransactionEndpoints
         string? search,
         bool? cleared,
         Guid? tagId,
+        PaymentMethod? paymentMethod,
         string? cursor,
         int? limit)
     {
-        var query = await new TransactionFilter(accountId, categoryId, payeeId, from, to, minAmount, maxAmount, search, cleared, tagId)
+        var query = await new TransactionFilter(accountId, categoryId, payeeId, from, to, minAmount, maxAmount, search, cleared, tagId, paymentMethod)
             .ApplyAsync(db, db.Transactions.AsNoTracking());
         if (cursor is not null)
         {
@@ -117,9 +118,13 @@ public static class TransactionEndpoints
         IReadOnlyList<string> removeTags = request.RemoveTags ?? [];
         var errors = new Dictionary<string, string[]>();
         if (request.Category is null && string.IsNullOrWhiteSpace(request.PayeeName) && request.AccountId is null
-            && request.IsCleared is null && addTags.Count == 0 && removeTags.Count == 0)
+            && request.IsCleared is null && addTags.Count == 0 && removeTags.Count == 0 && request.PaymentMethod is null)
         {
             errors["ids"] = ["Aucune modification demandée."];
+        }
+        if (request.PaymentMethod?.PaymentMethod is { } bulkMethod && !Enum.IsDefined(bulkMethod))
+        {
+            errors["paymentMethod.paymentMethod"] = ["Mode de paiement inconnu."];
         }
         if (request.Category?.CategoryId is { } categoryId && !await db.Categories.AnyAsync(c => c.Id == categoryId, ct))
         {
@@ -163,7 +168,7 @@ public static class TransactionEndpoints
             // Une modification qui ne s'applique pas laisse l'opération intacte, plutôt qu'à moitié modifiée.
             var isTransfer = t.TransferId is not null;
             if (t.IsReconciled
-                || (isTransfer && (request.Category is not null || payeeRequested || account is not null))
+                || (isTransfer && (request.Category is not null || payeeRequested || account is not null || request.PaymentMethod is not null))
                 || (request.Category is not null && t.Lines.Count != 1)
                 || (account is not null && account.Id != t.AccountId && (t.ImportHash is not null || t.Date < account.InitialDate)))
             {
@@ -195,6 +200,11 @@ public static class TransactionEndpoints
             if (request.IsCleared is { } isCleared)
             {
                 t.IsCleared = isCleared;
+            }
+            if (request.PaymentMethod is { } method && t.PaymentMethod != method.PaymentMethod)
+            {
+                t.PaymentMethod = method.PaymentMethod;
+                t.CheckNumber = null;
             }
             foreach (var line in t.Lines)
             {
@@ -333,6 +343,7 @@ public static class TransactionEndpoints
         {
             errors["referenceMonth"] = [$"Le mois concerné est à {TransactionValidation.ReferenceMonthRange} mois au plus de la date."];
         }
+        TransactionValidation.CheckPaymentMethod(request.PaymentMethod, request.CheckNumber, errors);
         return errors.Count == 0 ? null : TypedResults.ValidationProblem(errors);
     }
 
@@ -345,6 +356,8 @@ public static class TransactionEndpoints
         transaction.Notes = Clean(request.Notes);
         transaction.IsCleared = request.IsCleared ?? transaction.IsCleared;
         transaction.ReferenceMonth = TransactionValidation.NormalizeReferenceMonth(request.Date, request.ReferenceMonth);
+        transaction.PaymentMethod = request.PaymentMethod;
+        transaction.CheckNumber = request.PaymentMethod == PaymentMethod.Check ? PaymentMethods.NormalizeCheckNumber(request.CheckNumber) : null;
         var lines = new List<TransactionLine>(request.Lines.Count);
         foreach (var l in request.Lines)
         {
@@ -409,7 +422,9 @@ public static class TransactionEndpoints
             t.CreatedBy,
             t.UpdatedBy,
             attachments.GetValueOrDefault(t.Id),
-            t.ReferenceMonth))];
+            t.ReferenceMonth,
+            t.PaymentMethod,
+            t.CheckNumber))];
     }
 
     private static async Task<IResult> SetLinksAsync(Guid id, TransactionLinksRequest request, AppDbContext db, CancellationToken ct)

@@ -27,6 +27,7 @@ import { transactionsExportUrl, type TransactionFilters } from '@/utils/exports'
 import { formatAmount, formatDayHeading, formatSignedAmount, parseAmount } from '@/utils/format'
 import { netCostText } from '@/utils/reconciliation'
 import { iconPath } from '@/utils/icons'
+import { paymentMethods, paymentText, type PaymentMethod } from '@/utils/labels'
 
 type Query = paths['/api/transactions']['get']['parameters']['query']
 
@@ -59,6 +60,7 @@ const filters = ref<TransactionFilters>({
   minAmount: '',
   maxAmount: '',
   cleared: null,
+  paymentMethod: null,
 })
 
 const accountItems = computed(() => reference.accounts.map((a) => ({ value: a.id, title: a.name })))
@@ -90,6 +92,7 @@ const activeFilterCount = computed(
       filters.value.to,
       filters.value.minAmount,
       filters.value.maxAmount,
+      filters.value.paymentMethod,
     ].filter(Boolean).length + (filters.value.cleared === null ? 0 : 1),
 )
 
@@ -114,6 +117,9 @@ function readRoute() {
     minAmount: str(q.minAmount),
     maxAmount: str(q.maxAmount),
     cleared: q.cleared === 'true' ? true : q.cleared === 'false' ? false : null,
+    paymentMethod: paymentMethods.some((m) => m.value === q.paymentMethod)
+      ? (q.paymentMethod as PaymentMethod)
+      : null,
   }
 }
 
@@ -129,6 +135,7 @@ function writeRoute() {
   if (f.minAmount) query.minAmount = f.minAmount
   if (f.maxAmount) query.maxAmount = f.maxAmount
   if (f.cleared !== null) query.cleared = String(f.cleared)
+  if (f.paymentMethod) query.paymentMethod = f.paymentMethod
   void router.replace({ query })
 }
 
@@ -144,6 +151,7 @@ function apiQuery(cursor: string | null): Query {
     minAmount: parseAmount(f.minAmount) ?? undefined,
     maxAmount: parseAmount(f.maxAmount) ?? undefined,
     cleared: f.cleared ?? undefined,
+    paymentMethod: f.paymentMethod ?? undefined,
     cursor: cursor ?? undefined,
     limit: 50,
   }
@@ -192,6 +200,7 @@ function resetFilters() {
     minAmount: '',
     maxAmount: '',
     cleared: null,
+    paymentMethod: null,
   }
 }
 
@@ -225,6 +234,8 @@ function subtitle(t: Transaction): string {
     )
   }
   if (t.payeeName && t.label) parts.push(t.label)
+  const payment = paymentText(t.paymentMethod, t.checkNumber)
+  if (payment) parts.push(payment)
   if (!filters.value.accountId) parts.push(reference.accountById.get(t.accountId)?.name ?? '')
   const lineTags = [...new Set(t.lines.flatMap((l) => l.tags))]
   if (lineTags.length) parts.push(lineTags.map((tag) => `#${tag}`).join(' '))
@@ -496,6 +507,13 @@ onMounted(async () => {
         </v-col>
       </v-row>
       <v-select v-model="filters.cleared" :items="clearedItems" label="Pointage" />
+      <v-select
+        v-model="filters.paymentMethod"
+        :items="paymentMethods"
+        label="Mode de paiement"
+        clearable
+        data-testid="filter-payment-method"
+      />
       <div class="d-flex ga-2">
         <v-btn variant="text" @click="resetFilters">Réinitialiser</v-btn>
         <v-spacer />

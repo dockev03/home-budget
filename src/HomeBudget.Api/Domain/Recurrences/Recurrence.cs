@@ -59,6 +59,9 @@ public sealed class Recurrence : AuditableEntity
     /// <summary>Report au jour ouvré d'une échéance qui tombe un week-end ou un jour férié (E9).</summary>
     public BusinessDayShift BusinessDayShift { get; set; }
 
+    /// <summary>Mode de paiement des opérations générées (B14) ; jamais pour un virement récurrent.</summary>
+    public Transactions.PaymentMethod? PaymentMethod { get; set; }
+
     public AmountTolerance AmountTolerance => new(Tolerance, ToleranceUnit);
 
     /// <summary>Date à partir de laquelle les échéances produisent des opérations (création ou changement de règle).</summary>

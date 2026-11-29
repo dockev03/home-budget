@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 
 using HomeBudget.Api.Domain.Recurrences;
+using HomeBudget.Api.Domain.Transactions;
 
 namespace HomeBudget.Api.Features.Recurrences;
 
@@ -11,6 +12,7 @@ namespace HomeBudget.Api.Features.Recurrences;
 /// <param name="ToleranceUnit">Unité de la tolérance : euros (par défaut) ou pourcentage du montant.</param>
 /// <param name="IsSubscription">Abonnement (E10) : compté dans la vue « Abonnements ».</param>
 /// <param name="BusinessDayShift">Report au jour ouvré si l'échéance tombe un week-end ou un jour férié (E9).</param>
+/// <param name="PaymentMethod">Mode de paiement des opérations générées (B14) ; jamais pour un virement.</param>
 public sealed record RecurrenceRequest(
     [property: Required, StringLength(200, MinimumLength = 1)] string Label,
     Guid AccountId,
@@ -30,7 +32,8 @@ public sealed record RecurrenceRequest(
     [property: Range(0, 999_999_999)] decimal? Tolerance = null,
     ToleranceUnit? ToleranceUnit = null,
     bool IsSubscription = false,
-    BusinessDayShift BusinessDayShift = BusinessDayShift.None);
+    BusinessDayShift BusinessDayShift = BusinessDayShift.None,
+    PaymentMethod? PaymentMethod = null);
 
 /// <param name="NextDate">Prochaine échéance attendue (une échéance à valider en retard compte) ; null si terminée.</param>
 /// <param name="PendingCount">Échéances en attente de validation.</param>
@@ -58,7 +61,8 @@ public sealed record RecurrenceDto(
     int PendingCount,
     int Version,
     bool IsSubscription,
-    BusinessDayShift BusinessDayShift);
+    BusinessDayShift BusinessDayShift,
+    PaymentMethod? PaymentMethod);
 
 /// <param name="Label">Libellé de l'échéance, numéroté pour un paiement en N fois.</param>
 /// <param name="ScheduledDate">Date prévue par la récurrence.</param>

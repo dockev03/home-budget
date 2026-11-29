@@ -3,6 +3,7 @@ using System.Security.Claims;
 
 using HomeBudget.Api.Domain.Audit;
 using HomeBudget.Api.Domain.Categories;
+using HomeBudget.Api.Domain.Transactions;
 using HomeBudget.Api.Features.Transactions;
 using HomeBudget.Api.Infrastructure.Data;
 
@@ -45,6 +46,7 @@ public static partial class ExportEndpoints
         string? search,
         bool? cleared,
         Guid? tagId,
+        PaymentMethod? paymentMethod,
         CancellationToken ct)
     {
         var kind = (format ?? "csv").ToLowerInvariant();
@@ -53,7 +55,7 @@ public static partial class ExportEndpoints
             return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["format"] = ["Format attendu : csv ou xlsx."] });
         }
 
-        var filter = new TransactionFilter(accountId, categoryId, payeeId, from, to, minAmount, maxAmount, search, cleared, tagId);
+        var filter = new TransactionFilter(accountId, categoryId, payeeId, from, to, minAmount, maxAmount, search, cleared, tagId, paymentMethod);
         var rows = await LoadRowsAsync(db, filter, ct);
 
         LogExport(loggers.CreateLogger("HomeBudget.Exports"), user.Identity?.Name, kind, rows.Count);
@@ -80,6 +82,8 @@ public static partial class ExportEndpoints
                 t.Notes,
                 t.IsCleared,
                 t.TransferId,
+                t.PaymentMethod,
+                t.CheckNumber,
                 Total = t.Amount,
                 l.CategoryId,
                 l.Amount,
@@ -123,9 +127,24 @@ public static partial class ExportEndpoints
                 counterpart is null ? null : accounts.GetValueOrDefault(counterpart.AccountId),
                 x.Notes,
                 x.Id,
-                string.Join(", ", tags[x.LineId].Order(StringComparer.CurrentCultureIgnoreCase)));
+                string.Join(", ", tags[x.LineId].Order(StringComparer.CurrentCultureIgnoreCase)),
+                x.PaymentMethod is { } method ? PaymentMethodLabel(method) : null,
+                x.CheckNumber);
         })];
     }
+
+    internal static string PaymentMethodLabel(PaymentMethod method) => method switch
+    {
+        PaymentMethod.Card => "Carte bancaire",
+        PaymentMethod.Check => "Chèque",
+        PaymentMethod.DirectDebit => "Prélèvement",
+        PaymentMethod.Transfer => "Virement",
+        PaymentMethod.Cash => "Espèces",
+        PaymentMethod.PayPal => "PayPal",
+        PaymentMethod.Wero => "Wero",
+        PaymentMethod.Other => "Autre",
+        _ => method.ToString(),
+    };
 
     private static string KindLabel(CategoryKind kind) => kind switch
     {

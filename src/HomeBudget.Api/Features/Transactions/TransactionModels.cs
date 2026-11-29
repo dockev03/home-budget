@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 
+using HomeBudget.Api.Domain.Transactions;
+
 namespace HomeBudget.Api.Features.Transactions;
 
 public sealed record TransactionLineRequest(
@@ -16,7 +18,9 @@ public sealed record TransactionRequest(
     [property: StringLength(2000)] string? Notes,
     bool? IsCleared,
     [property: Required, MinLength(1), MaxLength(50)] IReadOnlyList<TransactionLineRequest> Lines,
-    DateOnly? ReferenceMonth = null);
+    DateOnly? ReferenceMonth = null,
+    PaymentMethod? PaymentMethod = null,
+    [property: StringLength(PaymentMethods.MaxCheckNumberLength)] string? CheckNumber = null);
 
 public sealed record TransactionLineDto(Guid Id, Guid? CategoryId, decimal Amount, string? Memo, IReadOnlyList<string> Tags);
 
@@ -27,6 +31,8 @@ public sealed record TransactionLineDto(Guid Id, Guid? CategoryId, decimal Amoun
 /// <param name="CreatedBy">Auteur de l'opération (K2) ; null pour une opération générée ou importée sans session.</param>
 /// <param name="AttachmentCount">Nombre de pièces jointes (B7).</param>
 /// <param name="ReferenceMonth">Mois concerné (1er du mois), s'il diffère du mois de la date ; null sinon.</param>
+/// <param name="PaymentMethod">Mode de paiement (B14) ; null s'il n'est pas renseigné.</param>
+/// <param name="CheckNumber">Numéro du chèque (B15).</param>
 public sealed record TransactionDto(
     Guid Id,
     Guid AccountId,
@@ -50,7 +56,9 @@ public sealed record TransactionDto(
     Guid? CreatedBy,
     Guid? UpdatedBy,
     int AttachmentCount,
-    DateOnly? ReferenceMonth);
+    DateOnly? ReferenceMonth,
+    PaymentMethod? PaymentMethod,
+    string? CheckNumber);
 
 /// <summary>
 /// Liens d'un revenu (B11, B12) : la dépense qu'il rembourse et l'avance qu'il solde. Modifiables même sur une
@@ -65,6 +73,9 @@ public sealed record ClearRequest(bool IsCleared);
 /// <summary>Nouvelle catégorie d'une modification en masse ; null retire la catégorie.</summary>
 public sealed record BulkCategory(Guid? CategoryId);
 
+/// <summary>Nouveau mode de paiement d'une modification en masse (B14) ; null retire le mode.</summary>
+public sealed record BulkPaymentMethod(PaymentMethod? PaymentMethod);
+
 /// <summary>
 /// Modification en masse (B10, I4). Seuls les champs renseignés changent. Une opération à laquelle une modification
 /// demandée ne s'applique pas (virement, opération ventilée pour la catégorie, opération importée pour le compte)
@@ -73,6 +84,7 @@ public sealed record BulkCategory(Guid? CategoryId);
 /// <param name="PayeeName">Nouveau tiers (créé s'il n'existe pas).</param>
 /// <param name="AddTags">Tags ajoutés à toutes les lignes.</param>
 /// <param name="RemoveTags">Tags retirés de toutes les lignes.</param>
+/// <param name="PaymentMethod">Nouveau mode de paiement (B14). Une opération dont le mode change perd son numéro de chèque.</param>
 public sealed record BulkUpdateRequest(
     [property: Required, MinLength(1), MaxLength(BulkUpdateRequest.MaxItems)] IReadOnlyList<Guid> Ids,
     BulkCategory? Category,
@@ -80,7 +92,8 @@ public sealed record BulkUpdateRequest(
     Guid? AccountId,
     bool? IsCleared,
     IReadOnlyList<string>? AddTags,
-    IReadOnlyList<string>? RemoveTags)
+    IReadOnlyList<string>? RemoveTags,
+    BulkPaymentMethod? PaymentMethod = null)
 {
     public const int MaxItems = 500;
 }

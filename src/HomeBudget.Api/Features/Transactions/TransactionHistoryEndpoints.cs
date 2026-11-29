@@ -28,7 +28,7 @@ public static class TransactionHistoryEndpoints
 
     public sealed record LineChangeDto(string? Category, decimal Amount, string? Memo, IReadOnlyList<string> Tags);
 
-    /// <param name="Field">date, account, payee, label, notes, cleared, reconciled, reimburses, advance ou lines.</param>
+    /// <param name="Field">date, account, payee, label, notes, cleared, reconciled, reimburses, advance, referenceMonth, paymentMethod, checkNumber ou lines.</param>
     /// <param name="Before">Valeur avant, lisible : nom du compte, du tiers ou de l'avance, date ISO, true/false.</param>
     /// <param name="BeforeLines">Ventilation avant (champ lines).</param>
     public sealed record FieldChangeDto(

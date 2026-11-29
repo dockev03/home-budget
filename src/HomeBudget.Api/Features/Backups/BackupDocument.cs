@@ -9,6 +9,7 @@ using HomeBudget.Api.Domain.Savings;
 using HomeBudget.Api.Domain.Scenarios;
 using HomeBudget.Api.Domain.Settings;
 using HomeBudget.Api.Domain.Split;
+using HomeBudget.Api.Domain.Transactions;
 
 namespace HomeBudget.Api.Features.Backups;
 
@@ -53,7 +54,7 @@ public sealed record BackupDocument(
 {
     public const string FormatName = "home-budget-backup";
 
-    public const int CurrentVersion = 14;
+    public const int CurrentVersion = 15;
 
     /// <summary>Version 1 : sans profils ni historique d'import (étapes 1 à 4), toujours restaurable.</summary>
     public const int MinVersion = 1;
@@ -102,6 +103,9 @@ public sealed record BackupDocument(
 
     /// <summary>Version 14 : cartes à débit différé, leur compte courant, leurs jours d'arrêté et de débit, et leurs relevés (A10).</summary>
     public const int DeferredCardsVersion = 14;
+
+    /// <summary>Version 15 : mode de paiement des opérations et des récurrences, numéro des chèques (B14, B15).</summary>
+    public const int PaymentMethodsVersion = 15;
 }
 
 /// <summary>Traçabilité (K2) et version de concurrence, conservées à la restauration.</summary>
@@ -287,7 +291,9 @@ public sealed record BackupTransaction(
     Guid? ReconciliationId = null,
     Guid? ReimbursesId = null,
     Guid? AdvanceId = null,
-    DateOnly? ReferenceMonth = null);
+    DateOnly? ReferenceMonth = null,
+    PaymentMethod? PaymentMethod = null,
+    string? CheckNumber = null);
 
 public sealed record BackupRecurrence(
     Guid Id,
@@ -311,7 +317,8 @@ public sealed record BackupRecurrence(
     decimal Tolerance = 0,
     ToleranceUnit ToleranceUnit = ToleranceUnit.Amount,
     bool IsSubscription = false,
-    BusinessDayShift BusinessDayShift = BusinessDayShift.None);
+    BusinessDayShift BusinessDayShift = BusinessDayShift.None,
+    PaymentMethod? PaymentMethod = null);
 
 public sealed record BackupOccurrence(
     Guid Id,

@@ -105,6 +105,12 @@ export const router = createRouter({
       meta: { title: 'Avances à recevoir' },
     },
     {
+      path: '/cheques',
+      name: 'checks',
+      component: () => import('@/views/ChecksView.vue'),
+      meta: { title: 'Chèques en attente' },
+    },
+    {
       path: '/a-valider',
       name: 'pending',
       component: () => import('@/views/PendingView.vue'),

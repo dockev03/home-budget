@@ -477,6 +477,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
             e.HasIndex(t => t.ReimbursesId);
             e.HasOne<Advance>().WithMany().HasForeignKey(t => t.AdvanceId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(t => t.AdvanceId);
+            e.Property(t => t.CheckNumber).HasMaxLength(PaymentMethods.MaxCheckNumberLength);
+            // Chèques non encaissés (B15) et encaissement d'un chèque à l'import.
+            e.HasIndex(t => new { t.AccountId, t.CheckNumber }).HasFilter("\"CheckNumber\" IS NOT NULL");
             e.Ignore(t => t.IsReconciled);
             e.HasQueryFilter(t => SeesAllAccounts || Accounts.Any(a => a.Id == t.AccountId));
         });

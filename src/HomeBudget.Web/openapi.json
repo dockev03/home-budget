@@ -2197,6 +2197,13 @@
             }
           },
           {
+            "name": "paymentMethod",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/PaymentMethod"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "schema": {
@@ -5982,6 +5989,13 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "paymentMethod",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/PaymentMethod"
+            }
           }
         ],
         "responses": {
@@ -6980,6 +6994,36 @@
               "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/checks/pending": {
+      "get": {
+        "tags": [
+          "Checks"
+        ],
+        "summary": "Ch\u00E8ques \u00E9mis ou re\u00E7us non encaiss\u00E9s (non point\u00E9s), du plus ancien au plus r\u00E9cent, avec les totaux par compte et les num\u00E9ros manquants.",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingChecksDto"
                 }
               }
             }
@@ -11591,6 +11635,16 @@
           },
           "businessDayShift": {
             "$ref": "#/components/schemas/BusinessDayShift"
+          },
+          "paymentMethod": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              }
+            ]
           }
         }
       },
@@ -12158,6 +12212,22 @@
               "string"
             ],
             "format": "date"
+          },
+          "paymentMethod": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              }
+            ]
+          },
+          "checkNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -12868,6 +12938,24 @@
           }
         }
       },
+      "BulkPaymentMethod": {
+        "required": [
+          "paymentMethod"
+        ],
+        "type": "object",
+        "properties": {
+          "paymentMethod": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              }
+            ]
+          }
+        }
+      },
       "BulkUpdateRequest": {
         "required": [
           "ids",
@@ -12937,6 +13025,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "paymentMethod": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BulkPaymentMethod"
+              }
+            ]
           }
         }
       },
@@ -13454,6 +13552,33 @@
             "maxLength": 256,
             "minLength": 0,
             "type": "string"
+          }
+        }
+      },
+      "CheckGapDto": {
+        "required": [
+          "accountId",
+          "after",
+          "before",
+          "missing"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "after": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -14953,7 +15078,8 @@
           "New",
           "Duplicate",
           "ProbableDuplicate",
-          "Match"
+          "Match",
+          "CheckCashed"
         ]
       },
       "ImportOccurrenceDto": {
@@ -15034,7 +15160,9 @@
           "duplicateOfDate",
           "occurrence",
           "suggestedPayeeName",
-          "suggestedCategoryId"
+          "suggestedCategoryId",
+          "paymentMethod",
+          "checkNumber"
         ],
         "type": "object",
         "properties": {
@@ -15098,6 +15226,22 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "paymentMethod": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              }
+            ]
+          },
+          "checkNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -16172,6 +16316,141 @@
           }
         }
       },
+      "PaymentMethod": {
+        "enum": [
+          "Card",
+          "Check",
+          "DirectDebit",
+          "Transfer",
+          "Cash",
+          "PayPal",
+          "Wero",
+          "Other",
+          null
+        ]
+      },
+      "PendingCheckDto": {
+        "required": [
+          "transactionId",
+          "accountId",
+          "date",
+          "checkNumber",
+          "payeeName",
+          "label",
+          "amount",
+          "ageDays",
+          "expiresOn",
+          "isExpired",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "checkNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "payeeName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "label": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "ageDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "isExpired": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PendingChecksDto": {
+        "required": [
+          "items",
+          "accounts",
+          "gaps"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendingCheckDto"
+            }
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendingCheckTotalDto"
+            }
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckGapDto"
+            }
+          }
+        }
+      },
+      "PendingCheckTotalDto": {
+        "required": [
+          "accountId",
+          "count",
+          "issued",
+          "received"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "issued": {
+            "type": "number",
+            "format": "double"
+          },
+          "received": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "PendingOccurrenceDto": {
         "required": [
           "id",
@@ -16359,7 +16638,8 @@
           "forecastAlerts",
           "dueTomorrowAlerts",
           "pendingAlerts",
-          "emailSummary"
+          "emailSummary",
+          "uncashedCheckDays"
         ],
         "type": "object",
         "properties": {
@@ -16377,6 +16657,10 @@
           },
           "emailSummary": {
             "$ref": "#/components/schemas/EmailSummaryFrequency"
+          },
+          "uncashedCheckDays": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -16413,6 +16697,15 @@
               "null",
               "string"
             ]
+          },
+          "uncashedCheckDays": {
+            "maximum": 365,
+            "minimum": 0,
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -16753,7 +17046,8 @@
           "pendingCount",
           "version",
           "isSubscription",
-          "businessDayShift"
+          "businessDayShift",
+          "paymentMethod"
         ],
         "type": "object",
         "properties": {
@@ -16866,6 +17160,16 @@
           },
           "businessDayShift": {
             "$ref": "#/components/schemas/BusinessDayShift"
+          },
+          "paymentMethod": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              }
+            ]
           }
         }
       },
@@ -17006,6 +17310,16 @@
           },
           "businessDayShift": {
             "$ref": "#/components/schemas/BusinessDayShift"
+          },
+          "paymentMethod": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              }
+            ]
           }
         }
       },
@@ -18801,7 +19115,9 @@
           "createdBy",
           "updatedBy",
           "attachmentCount",
-          "referenceMonth"
+          "referenceMonth",
+          "paymentMethod",
+          "checkNumber"
         ],
         "type": "object",
         "properties": {
@@ -18926,6 +19242,22 @@
               "string"
             ],
             "format": "date"
+          },
+          "paymentMethod": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              }
+            ]
+          },
+          "checkNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -19116,6 +19448,24 @@
               "string"
             ],
             "format": "date"
+          },
+          "paymentMethod": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              }
+            ]
+          },
+          "checkNumber": {
+            "maxLength": 20,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -19692,6 +20042,9 @@
     },
     {
       "name": "Advances"
+    },
+    {
+      "name": "Checks"
     },
     {
       "name": "Users"

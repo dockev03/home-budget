@@ -30,6 +30,7 @@ describe('transactionsExportUrl', () => {
         minAmount: '1 000,50',
         maxAmount: 'abc',
         cleared: false,
+        paymentMethod: 'Check',
       },
       'xlsx',
     )
@@ -44,6 +45,7 @@ describe('transactionsExportUrl', () => {
     expect(query.get('minAmount')).toBe('1000.5')
     expect(query.has('maxAmount')).toBe(false)
     expect(query.get('cleared')).toBe('false')
+    expect(query.get('paymentMethod')).toBe('Check')
   })
 })
 

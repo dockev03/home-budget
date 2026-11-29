@@ -242,6 +242,63 @@ public sealed class NotificationTests
     }
 
     [Fact]
+    public async Task Un_cheque_non_encaisse_est_signale_apres_le_delai_choisi()
+    {
+        using var factory = new PushTestFactory { Today = Monday };
+        var admin = await factory.CreateAdminClientAsync();
+        var account = await admin.CreateAccountAsync("Courant", 1000m, initialDate: new DateOnly(2026, 1, 1));
+        object Check(int daysAgo, string number, bool isCleared = false) => new
+        {
+            accountId = account,
+            date = TestScenario.Iso(Monday.AddDays(-daysAgo)),
+            isCleared,
+            paymentMethod = "Check",
+            checkNumber = number,
+            lines = new[] { new { categoryId = (Guid?)null, amount = -45m, memo = (string?)null } },
+        };
+        await admin.CreateAsync("/api/transactions", Check(31, "0001234"));
+        await admin.CreateAsync("/api/transactions", Check(10, "0001235"));
+        await admin.CreateAsync("/api/transactions", Check(60, "0001200", isCleared: true));
+        using var phone = new WebPushDecryptor();
+        const string url = "https://fcm.googleapis.com/fcm/send/admin";
+        await admin.CreateAsync("/api/notifications/subscriptions", Subscription(phone, url));
+        (await admin.GetJsonAsync("/api/notifications")).GetProperty("preferences").GetProperty("uncashedCheckDays").GetInt32().ShouldBe(30);
+
+        await RunAlertsAsync(factory);
+
+        var check = Received(factory, phone, url).Single(m => m.GetProperty("title").GetString() == "Chèque non encaissé");
+        check.GetProperty("body").GetString().ShouldBe($"Chèque n° 0001234 de {NotificationText.Money(-45m)} du 06/02/2026, toujours pas encaissé.");
+        check.GetProperty("url").GetString().ShouldBe("/cheques");
+
+        // Délai porté à 5 jours : le second chèque s'ajoute, l'alerte regroupée repart une fois.
+        (await admin.PutAsync("/api/notifications/preferences", new
+        {
+            budgetAlerts = true,
+            forecastAlerts = true,
+            dueTomorrowAlerts = true,
+            pendingAlerts = true,
+            emailSummary = "None",
+            email = (string?)null,
+            uncashedCheckDays = 5,
+        }, null)).EnsureSuccessStatusCode();
+        (await RunAlertsAsync(factory)).PushSent.ShouldBe(1);
+        Received(factory, phone, url)[^1].GetProperty("title").GetString().ShouldBe("2 chèques non encaissés");
+
+        // 0 désactive l'alerte ; une valeur hors bornes est refusée.
+        (await admin.PutAsync("/api/notifications/preferences", Preferences(), null)).EnsureSuccessStatusCode();
+        (await admin.GetJsonAsync("/api/notifications")).GetProperty("preferences").GetProperty("uncashedCheckDays").GetInt32().ShouldBe(5);
+        (await admin.PutAsync("/api/notifications/preferences", new
+        {
+            budgetAlerts = true,
+            forecastAlerts = true,
+            dueTomorrowAlerts = true,
+            pendingAlerts = true,
+            emailSummary = "None",
+            uncashedCheckDays = 400,
+        }, null)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task Le_resume_hebdomadaire_part_le_lundi_une_seule_fois()
     {
         using var factory = new PushTestFactory { Today = Monday };

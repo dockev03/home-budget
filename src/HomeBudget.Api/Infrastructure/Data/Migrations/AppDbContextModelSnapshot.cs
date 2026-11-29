@@ -1048,6 +1048,9 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                     b.Property<bool>("PendingAlerts")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("UncashedCheckDays")
+                        .HasColumnType("INTEGER");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("TEXT");
 
@@ -1281,6 +1284,10 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<Guid?>("PayeeId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PaymentMethod")
+                        .HasMaxLength(32)
                         .HasColumnType("TEXT");
 
                     b.Property<DateOnly>("StartDate")
@@ -1810,6 +1817,10 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                     b.Property<long>("Amount")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("CheckNumber")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -1838,6 +1849,10 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<Guid?>("PayeeId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PaymentMethod")
+                        .HasMaxLength(32)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("RawLabel")
@@ -1881,6 +1896,9 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                     b.HasIndex("ReimbursesId");
 
                     b.HasIndex("TransferId");
+
+                    b.HasIndex("AccountId", "CheckNumber")
+                        .HasFilter("\"CheckNumber\" IS NOT NULL");
 
                     b.HasIndex("AccountId", "Date");
 

@@ -146,7 +146,9 @@ Tag                        Id, Name, Color
 
 Transaction                Id, AccountId, Date, PayeeId?, Label, RawLabel?, Notes, Status{Posted,Pending},
                            IsCleared, ReconciliationId?, TransferId?, RecurrenceId?, OccurrenceDate?,
-                           ImportBatchId?, ImportHash?, ReferenceMonth? (mois concerné, P2)
+                           ImportBatchId?, ImportHash?, ReferenceMonth? (mois concerné, P2),
+                           PaymentMethod?{Card,Check,DirectDebit,Transfer,Cash,PayPal,Wero,Other} (B14),
+                           CheckNumber? (B15, chiffres seuls, chèque seulement)
 TransactionLine            Id, TransactionId, CategoryId?, Amount, Memo
 TransactionLineTag         LineId, TagId
 TransactionChange          TransactionId, At, UserId, UserName, Changes(JSON avant/après)   (B13)
@@ -155,7 +157,8 @@ Attachment                 Id, TransactionId, FileName, ContentType, Size, Sha25
 
 Recurrence                 Id, AccountId, Label, PayeeId?, Frequency{Day,Week,Month,Year}, Interval,
                            StartDate, EndDate?, MaxOccurrences?, Mode{Auto,Confirm}, Tolerance,
-                           BusinessDay{None,Next,Previous}, IsSubscription, TransferAccountId?, IsActive
+                           BusinessDay{None,Next,Previous}, IsSubscription, TransferAccountId?, IsActive,
+                           PaymentMethod? (B14, copié sur les opérations générées ; jamais pour un virement)
 RecurrenceLine             RecurrenceId, CategoryId, Amount
 RecurrenceOccurrence       RecurrenceId, Date, State{Generated,Skipped,Matched}, TransactionId?,
                            ExpectedAmount? (P1 : montant de la récurrence figé au traitement de l'échéance)
@@ -176,7 +179,8 @@ ImportBatch                Id, AccountId, FileName, Format{Csv,Ofx,Qif}, Created
 AuditLog                   Id, At, UserId, Action, Entity, EntityId, Changes(JSON), Ip, UserAgent
 PushSubscription           Id, UserId, Endpoint (unique), P256dh, Auth, Device?, CreatedAt, LastSuccessAt?   (M1, un par appareil)
 NotificationPreference     Id, UserId (unique), BudgetAlerts, ForecastAlerts, DueTomorrowAlerts, PendingAlerts,
-                           EmailSummary{None,Weekly,Monthly}, LoginEmailAlert, LockoutEmailAlert
+                           EmailSummary{None,Weekly,Monthly}, LoginEmailAlert, LockoutEmailAlert,
+                           UncashedCheckDays (B15 ; 30 par défaut, 0 = pas d'alerte)
                            (M1, M2, N9 ; sans ligne : toutes les alertes push, pas de résumé, alerte de verrouillage seule)
 UserSession                Id, UserId, CreatedAt, LastSeenAt, IpAddress?, UserAgent?, Origin{Password,Authenticator,
                            RecoveryCode,Legacy}, SecurityStamp, RevokedAt?   (N8 ; dates en ticks UTC)
@@ -225,6 +229,14 @@ Il n'y a pas d'éditeur de règles. L'appli apprend des corrections :
 3. **Suggestion** : à la saisie ou à l'import, la règle de la clé exacte est appliquée en priorité. À défaut, on prend le préfixe le plus long, puis le tiers le plus fréquent pour un texte proche.
 4. **Proposition rétroactive** : après une correction, l'appli propose d'appliquer la même correction aux N opérations passées qui ont la même clé, avec un aperçu et une confirmation.
 5. **Gestion** : une page liste les règles apprises, avec seulement la possibilité d'en supprimer une ; on ne les édite pas.
+
+### 6.3 bis Modes de paiement et chèques (B14, B15)
+
+- **Liste fixe** (`PaymentMethod`) : un mode facultatif sur l'opération et sur la récurrence. Un virement entre deux comptes du foyer n'en a pas ; « Virement » désigne un virement reçu ou émis vers un tiers. Le numéro de chèque (chiffres, 20 au plus, zéros de tête conservés) n'existe qu'en mode chèque : changer de mode le retire.
+- **Import** (`PaymentMethods.Detect`) : le `TRNTYPE` de l'OFX (`CHECK`, `DIRECTDEBIT`, `POS`, `ATM`, `XFER`…) et le numéro (`CHECKNUM`, champ N du QIF) d'abord, puis les abréviations des libellés français (`CB`, `PRLV`, `VIR`, `CHQ`, `RETRAIT DAB`, `PAYPAL`, `WERO`). L'empreinte anti-doublon (H3) n'en dépend pas.
+- **Chèque en attente** = opération en mode chèque non pointée. Le pointage, manuel ou par l'import, vaut encaissement : pas de statut supplémentaire. `GET /api/checks/pending` donne la liste (ancienneté, fin de validité = date + 1 an + 8 jours), le total émis et reçu par compte, et les numéros manquants entre deux chèques émis du même chéquier (même longueur, au plus 10 manquants, sur 24 mois).
+- **Encaissement à l'import** : une ligne du relevé qui porte le numéro (zéros de tête ignorés) et le montant exact d'un chèque saisi du compte, non importé, daté au plus 3 jours après elle, prend le statut `CheckCashed`. Acceptée, elle pointe ce chèque (date d'émission, tiers et catégorie conservés) au lieu de créer une opération ; un chèque déjà rapproché n'en fait qu'un doublon probable.
+- Sauvegarde : format 15.
 
 ### 6.4 Hors ligne (L5)
 
@@ -281,7 +293,8 @@ Il n'y a pas d'éditeur de règles. L'appli apprend des corrections :
   - budget à 80 % puis à 100 % (seuils du foyer), seulement pour les catégories qui ont un budget ;
   - passage prévu sous le seuil des comptes de la prévision (F3), une fois par période ;
   - échéances de demain (à venir ou à valider reportées), regroupées en une notification ;
-  - échéances à valider (E5), regroupées.
+  - échéances à valider (E5), regroupées ;
+  - chèques non encaissés (B15) depuis le délai choisi par l'utilisateur (`UncashedCheckDays`, 30 jours par défaut, 0 = jamais), regroupés.
 - **Une alerte ne part qu'une fois** : chaque envoi est enregistré par (utilisateur, type, objet, période) dans `SentAlert`, avant l'envoi (une panne du service push ne provoque pas de rafale au retour). Une alerte regroupée repart quand un nouvel objet s'y ajoute.
 - **Web Push** (`WebPushSender`) : message JSON `{title, body, url, tag}` chiffré en `aes128gcm` (RFC 8291) et signé VAPID ES256 (RFC 8292), sans bibliothèque tierce ; le chiffrement est vérifié par le vecteur de test de la RFC. Un abonnement qui répond 404 ou 410 est supprimé. Le service worker (`public/push-sw.js`) affiche la notification et ouvre la page de l'appli au clic.
 - **Adresses push limitées** aux services des navigateurs (`fcm.googleapis.com`, `push.services.mozilla.com`, `push.apple.com`, `notify.windows.com`, en HTTPS sur le port par défaut) : l'API ne peut pas servir à appeler une adresse du réseau interne.

@@ -100,6 +100,7 @@ public sealed partial class RecurrenceGenerator(AppDbContext db, TimeProvider cl
                 PayeeId = recurrence.PayeeId,
                 Label = label,
                 Notes = recurrence.Notes,
+                PaymentMethod = recurrence.PaymentMethod,
             };
             transaction.SetLines([new TransactionLine { CategoryId = recurrence.CategoryId, Amount = amount }]);
             db.Transactions.Add(transaction);

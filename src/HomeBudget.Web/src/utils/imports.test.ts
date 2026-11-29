@@ -13,12 +13,18 @@ const line = (n: number, status: ImportLine['status'], amount = -10): ImportLine
   suggestedPayeeName: null,
   suggestedCategoryId: null,
   occurrence: null,
+  paymentMethod: null,
+  checkNumber: null,
 })
 
 describe('defaultSelection', () => {
   it('coche les opérations nouvelles et les échéances, pas les doublons', () => {
     const lines = [line(1, 'New'), line(2, 'Duplicate'), line(3, 'ProbableDuplicate'), line(4, 'Match')]
     expect(defaultSelection(lines)).toEqual([1, 4])
+  })
+
+  it('coche aussi l’encaissement d’un chèque saisi', () => {
+    expect(defaultSelection([line(1, 'CheckCashed'), line(2, 'ProbableDuplicate')])).toEqual([1])
   })
 })
 
@@ -27,6 +33,11 @@ describe('selectionSummary', () => {
     const lines = [line(1, 'New', -0.1), line(2, 'Match', -0.2), line(3, 'Duplicate', -5)]
     expect(selectionSummary(lines, [1, 2, 3], new Set([2]))).toEqual({ count: 2, matched: 1, total: -0.3 })
     expect(selectionSummary(lines, [2], new Set())).toEqual({ count: 1, matched: 0, total: -0.2 })
+  })
+
+  it('compte les chèques encaissés avec les échéances remplacées', () => {
+    const lines = [line(1, 'CheckCashed'), line(2, 'Match')]
+    expect(selectionSummary(lines, [1, 2], new Set([1, 2])).matched).toBe(2)
   })
 })
 

@@ -35,6 +35,15 @@ describe('transactionHistory', () => {
     expect(
       describeChange({ field: 'notes', before: null, after: 'Ticket', beforeLines: null, afterLines: null }),
     ).toBe('Note : vide → Ticket')
+    expect(
+      describeChange({
+        field: 'paymentMethod',
+        before: 'Check',
+        after: 'DirectDebit',
+        beforeLines: null,
+        afterLines: null,
+      }),
+    ).toBe('Mode de paiement : Chèque → Prélèvement')
   })
 
   it('décrit la ventilation avant et après', () => {

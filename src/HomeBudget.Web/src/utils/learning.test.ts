@@ -33,6 +33,8 @@ const transaction = (
   isReconciled: false,
   reimbursesId: null,
   referenceMonth: null,
+  paymentMethod: null,
+  checkNumber: null,
   reimbursedAmount: 0,
   advanceId: null,
   createdBy: null,

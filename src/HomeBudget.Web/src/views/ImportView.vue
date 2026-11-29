@@ -14,10 +14,12 @@ import {
   isSelectable,
   maxImportBytes,
   needsProfile,
+  replacesExisting,
   selectionSummary,
   toBase64,
   type ImportLine,
 } from '@/utils/imports'
+import { paymentText } from '@/utils/labels'
 
 type Profile = Schemas['ImportProfileDto']
 type Preview = Schemas['ImportPreviewDto']
@@ -73,6 +75,10 @@ function detail(l: ImportLine): string | null {
   if (l.status === 'Match' && l.occurrence) {
     return `Remplace l’échéance « ${l.occurrence.label} » du ${formatDate(l.occurrence.date)} (${formatSignedAmount(l.occurrence.amount)})`
   }
+  if (l.status === 'CheckCashed' && l.duplicateOfDate) {
+    const what = l.duplicateOfLabel ? ` « ${l.duplicateOfLabel} »` : ''
+    return `Encaisse le chèque n° ${l.checkNumber ?? '?'}${what} saisi le ${formatDate(l.duplicateOfDate)}`
+  }
   if ((l.status === 'ProbableDuplicate' || l.status === 'Duplicate') && l.duplicateOfDate) {
     const what = l.duplicateOfLabel ? `« ${l.duplicateOfLabel} »` : 'une opération'
     return `${l.status === 'Duplicate' ? 'Déjà importée' : 'Ressemble à'} ${what} du ${formatDate(l.duplicateOfDate)}`
@@ -82,7 +88,7 @@ function detail(l: ImportLine): string | null {
 
 /** Tiers et catégorie d'une règle apprise (I3), posés sur l'opération créée. */
 function suggestion(l: ImportLine): string | null {
-  if (l.status === 'Duplicate' || (l.status === 'Match' && acceptMatch.value.has(l.line))) return null
+  if (l.status === 'Duplicate' || (replacesExisting(l) && acceptMatch.value.has(l.line))) return null
   const parts = [
     l.suggestedPayeeName,
     l.suggestedCategoryId ? reference.categoryLabel(l.suggestedCategoryId) : null,
@@ -132,7 +138,7 @@ async function analyze() {
     )
     preview.value = result
     selected.value = defaultSelection(result.lines)
-    acceptMatch.value = new Set(result.lines.filter((l) => l.status === 'Match').map((l) => l.line))
+    acceptMatch.value = new Set(result.lines.filter(replacesExisting).map((l) => l.line))
   } catch (e) {
     preview.value = null
     error.value = e instanceof ApiError ? e.message : 'Lecture du fichier impossible.'
@@ -297,13 +303,16 @@ onMounted(async () => {
             <v-chip :color="importStatuses[l.status].color" size="x-small" class="ml-1">
               {{ importStatuses[l.status].title }}
             </v-chip>
+            <span v-if="l.paymentMethod" class="ml-1"
+              >· {{ paymentText(l.paymentMethod, l.checkNumber) }}</span
+            >
           </v-list-item-subtitle>
           <div v-if="detail(l)" class="text-caption text-medium-emphasis">{{ detail(l) }}</div>
           <div v-if="suggestion(l)" class="text-caption text-primary">{{ suggestion(l) }}</div>
           <v-switch
-            v-if="l.status === 'Match'"
+            v-if="replacesExisting(l)"
             :model-value="acceptMatch.has(l.line)"
-            label="Remplacer l’échéance"
+            :label="l.status === 'Match' ? 'Remplacer l’échéance' : 'Pointer le chèque saisi'"
             color="success"
             density="compact"
             hide-details

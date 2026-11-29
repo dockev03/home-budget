@@ -47,7 +47,7 @@ public sealed class BulkAndTagTests
         var csv = await admin.GetAsync($"/api/exports/transactions?format=csv&tagId={holidays}");
         var text = Encoding.UTF8.GetString(await csv.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
         var rows = text.TrimStart('﻿').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
-        rows[0].ShouldEndWith(";Tags");
+        rows[0].ShouldEndWith(";Tags;Mode de paiement;N° de chèque");
         rows.Length.ShouldBe(3);
         rows[1].ShouldContain("Vacances");
         rows[1].ShouldContain("Été 2026");

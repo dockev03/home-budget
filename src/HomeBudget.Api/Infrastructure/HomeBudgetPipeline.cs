@@ -8,6 +8,7 @@ using HomeBudget.Api.Features.Backups;
 using HomeBudget.Api.Features.Budgets;
 using HomeBudget.Api.Features.Calendar;
 using HomeBudget.Api.Features.Categories;
+using HomeBudget.Api.Features.Checks;
 using HomeBudget.Api.Features.Dashboard;
 using HomeBudget.Api.Features.Exports;
 using HomeBudget.Api.Features.Family;
@@ -112,6 +113,7 @@ public static class HomeBudgetPipeline
         app.MapRuleEndpoints();
         app.MapReconciliationEndpoints();
         app.MapAdvanceEndpoints();
+        app.MapCheckEndpoints();
         app.MapSubscriptionEndpoints();
         app.MapCalendarEndpoints();
         app.MapCategoryMergeEndpoints();

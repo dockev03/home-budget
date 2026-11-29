@@ -7,7 +7,7 @@ import { ifMatch } from '@/api/concurrency'
 import { ApiError, unwrap } from '@/api/errors'
 import { useReferenceStore } from '@/stores/reference'
 import { parseAmount, roundCents, todayIso } from '@/utils/format'
-import { categoryKindTitle } from '@/utils/labels'
+import { categoryKindTitle, paymentMethods, type PaymentMethod } from '@/utils/labels'
 import {
   businessDayShifts,
   canShift,
@@ -51,6 +51,8 @@ const tolerance = ref('0')
 const toleranceUnit = ref<'Amount' | 'Percent'>('Amount')
 const isSubscription = ref(false)
 const businessDayShift = ref<BusinessDayShift>('None')
+/** Mode de paiement des opérations générées (B14). */
+const paymentMethod = ref<PaymentMethod | null>(null)
 
 const valid = ref(false)
 const saving = ref(false)
@@ -130,6 +132,7 @@ async function reset() {
     toleranceUnit.value = 'Amount'
     isSubscription.value = false
     businessDayShift.value = 'None'
+    paymentMethod.value = null
     return
   }
   kind.value = r.toAccountId ? 'transfer' : r.amount > 0 ? 'income' : 'expense'
@@ -152,6 +155,7 @@ async function reset() {
   toleranceUnit.value = r.toleranceUnit
   isSubscription.value = r.isSubscription
   businessDayShift.value = r.businessDayShift
+  paymentMethod.value = r.paymentMethod ?? null
 }
 
 watch(visible, (open) => {
@@ -194,6 +198,7 @@ async function save() {
     toleranceUnit: toleranceUnit.value,
     isSubscription: kind.value !== 'transfer' && isSubscription.value,
     businessDayShift: shiftAllowed.value ? businessDayShift.value : 'None',
+    paymentMethod: kind.value === 'transfer' ? null : paymentMethod.value,
   }
   try {
     if (props.recurrence) {
@@ -300,6 +305,14 @@ async function remove() {
             clearable
             @update:search="searchPayees"
             @focus="searchPayees(payeeName)"
+          />
+          <v-select
+            v-if="kind !== 'transfer'"
+            v-model="paymentMethod"
+            :items="paymentMethods"
+            label="Mode de paiement"
+            clearable
+            data-testid="recurrence-payment-method"
           />
 
           <v-autocomplete

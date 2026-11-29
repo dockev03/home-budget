@@ -59,6 +59,10 @@ const frequencies: { value: Frequency; title: string }[] = [
   { value: 'Monthly', title: 'Chaque mois (le 1er)' },
 ]
 
+const checkDaysRule = (v: number | string) =>
+  (Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 365 && String(v) !== '') ||
+  'De 0 à 365 jours.'
+
 const emailRules = [
   (v: string) =>
     !!v.trim() || preferences.value?.emailSummary === 'None' || 'Adresse requise pour le résumé.',
@@ -299,6 +303,20 @@ onMounted(load)
             color="primary"
             class="mb-2"
             inset
+          />
+          <v-text-field
+            v-model.number="preferences.uncashedCheckDays"
+            label="Chèques non encaissés depuis"
+            type="number"
+            min="0"
+            max="365"
+            suffix="jours"
+            hint="Chèque émis ou reçu, toujours non pointé après ce délai. 0 désactive l’alerte."
+            persistent-hint
+            :rules="[checkDaysRule]"
+            class="mt-2"
+            style="max-width: 320px"
+            data-testid="uncashed-check-days"
           />
           <p class="text-body-2 text-medium-emphasis mt-2">
             Les alertes sont vérifiées toutes les heures, de 8 h à 22 h, et ne sont envoyées qu’une fois.

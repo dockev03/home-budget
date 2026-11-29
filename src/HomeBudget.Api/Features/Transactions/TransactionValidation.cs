@@ -1,4 +1,5 @@
 using HomeBudget.Api.Domain.Categories;
+using HomeBudget.Api.Domain.Transactions;
 using HomeBudget.Api.Infrastructure.Data;
 
 using Microsoft.EntityFrameworkCore;
@@ -22,6 +23,27 @@ internal static class TransactionValidation
     /// <summary>Mois concerné ramené au 1er du mois ; null s'il est absent ou égal au mois de la date.</summary>
     public static DateOnly? NormalizeReferenceMonth(DateOnly date, DateOnly? month) =>
         month is { } m && (m.Year != date.Year || m.Month != date.Month) ? new DateOnly(m.Year, m.Month, 1) : null;
+
+    /// <summary>Mode de paiement connu (B14) ; numéro de chèque en chiffres, seulement pour un chèque (B15).</summary>
+    public static void CheckPaymentMethod(PaymentMethod? method, string? checkNumber, Dictionary<string, string[]> errors)
+    {
+        if (method is { } m && !Enum.IsDefined(m))
+        {
+            errors["paymentMethod"] = ["Mode de paiement inconnu."];
+        }
+        if (string.IsNullOrWhiteSpace(checkNumber))
+        {
+            return;
+        }
+        if (method != PaymentMethod.Check)
+        {
+            errors["checkNumber"] = ["Le numéro ne se saisit que pour un chèque."];
+        }
+        else if (PaymentMethods.NormalizeCheckNumber(checkNumber) is null)
+        {
+            errors["checkNumber"] = [$"Le numéro de chèque ne contient que des chiffres ({PaymentMethods.MaxCheckNumberLength} au plus)."];
+        }
+    }
 
     /// <summary>
     /// Vérifie qu'un compte existe, accepte la date, et n'est pas archivé (sauf s'il est déjà celui de l'opération).

@@ -21,6 +21,7 @@ import {
   mdiClipboardTextClockOutline,
   mdiFileUploadOutline,
   mdiFormatListBulleted,
+  mdiCheckbookArrowRight,
   mdiHandCoinOutline,
   mdiHomeOutline,
   mdiPlus,
@@ -141,6 +142,7 @@ const navigation = computed(() =>
       bottom: false,
     },
     { title: 'Avances', icon: mdiHandCoinOutline, to: { name: 'advances' }, exact: true, bottom: false },
+    { title: 'Chèques', icon: mdiCheckbookArrowRight, to: { name: 'checks' }, exact: true, bottom: false },
     { title: 'Répartition', icon: mdiCallSplit, to: { name: 'split' }, exact: false, bottom: false },
     { title: 'Famille', icon: mdiHumanMaleFemaleChild, to: { name: 'family' }, exact: false, bottom: false },
     {

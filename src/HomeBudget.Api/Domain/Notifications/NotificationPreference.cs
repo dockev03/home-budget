@@ -29,6 +29,16 @@ public sealed class NotificationPreference : Entity
 
     public bool PendingAlerts { get; set; } = true;
 
+    /// <summary>
+    /// Alerte pour un chèque émis ou reçu qui n'est toujours pas encaissé (non pointé) après ce nombre de jours (B15) ;
+    /// 0 désactive l'alerte.
+    /// </summary>
+    public int UncashedCheckDays { get; set; } = DefaultUncashedCheckDays;
+
+    public const int DefaultUncashedCheckDays = 30;
+
+    public const int MaxUncashedCheckDays = 365;
+
     public EmailSummaryFrequency EmailSummary { get; set; } = EmailSummaryFrequency.None;
 
     /// <summary>E-mail à chaque nouvelle connexion (N9), désactivé par défaut.</summary>
@@ -43,6 +53,7 @@ public sealed class NotificationPreference : Entity
         AlertKind.ForecastBelowThreshold => ForecastAlerts,
         AlertKind.DueTomorrow => DueTomorrowAlerts,
         AlertKind.PendingValidation => PendingAlerts,
+        AlertKind.UncashedCheck => UncashedCheckDays > 0,
         _ => false,
     };
 }

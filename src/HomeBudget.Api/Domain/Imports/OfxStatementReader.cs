@@ -79,7 +79,9 @@ public static partial class OfxStatementReader
             label = $"CHEQUE N° {check}";
         }
         var fitId = fields.GetValueOrDefault("FITID");
-        lines.Add(new StatementLine(rank, date, amount, StatementText.CleanLabel(label), string.IsNullOrWhiteSpace(fitId) ? null : fitId));
+        lines.Add(StatementLine.Create(
+            rank, date, amount, StatementText.CleanLabel(label), string.IsNullOrWhiteSpace(fitId) ? null : fitId,
+            fields.GetValueOrDefault("TRNTYPE"), fields.GetValueOrDefault("CHECKNUM")));
     }
 
     /// <summary>Balise ouvrante ou fermante, suivie du texte jusqu'à la balise suivante.</summary>

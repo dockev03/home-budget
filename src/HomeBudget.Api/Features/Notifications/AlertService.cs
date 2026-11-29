@@ -94,7 +94,8 @@ public sealed partial class AlertService(
     }
 
     /// <summary>Alertes de l'utilisateur, avant filtrage par ses préférences et par les alertes déjà envoyées.</summary>
-    public async Task<List<Alert>> ComputeAsync(CancellationToken ct)
+    /// <param name="uncashedCheckDays">Ancienneté à partir de laquelle un chèque non encaissé est signalé (B15) ; 0 : jamais.</param>
+    public async Task<List<Alert>> ComputeAsync(CancellationToken ct, int uncashedCheckDays = NotificationPreference.DefaultUncashedCheckDays)
     {
         var settings = await db.HouseholdSettings.AsNoTracking().SingleAsync(ct);
         var calculator = Domain.Periods.PeriodCalculator.From(settings);
@@ -170,6 +171,31 @@ public sealed partial class AlertService(
                     "pending"),
                 [.. pending.Select(id => (id.ToString(), "pending"))]));
         }
+
+        // B15 : chèques non pointés depuis trop longtemps, regroupés ; l'alerte repart si un nouveau chèque s'y ajoute.
+        if (uncashedCheckDays > 0)
+        {
+            var limit = today.AddDays(-uncashedCheckDays);
+            var checks = await db.Transactions.AsNoTracking()
+                .Where(t => t.PaymentMethod == Domain.Transactions.PaymentMethod.Check && !t.IsCleared && t.TransferId == null && t.Date <= limit)
+                .OrderBy(t => t.Date).ThenBy(t => t.Id)
+                .Select(t => new { t.Id, t.CheckNumber, t.Amount, t.Date })
+                .ToListAsync(ct);
+            if (checks.Count > 0)
+            {
+                var first = checks[0];
+                alerts.Add(new Alert(
+                    AlertKind.UncashedCheck,
+                    new PushMessage(
+                        checks.Count == 1 ? "Chèque non encaissé" : $"{checks.Count} chèques non encaissés",
+                        checks.Count == 1
+                            ? $"Chèque {(first.CheckNumber is null ? string.Empty : $"n° {first.CheckNumber} ")}de {NotificationText.Money(first.Amount)} du {NotificationText.Date(first.Date)}, toujours pas encaissé."
+                            : $"Le plus ancien date du {NotificationText.Date(first.Date)} ; total {NotificationText.Money(checks.Sum(c => c.Amount))}.",
+                        "/cheques",
+                        "uncashed-checks"),
+                    [.. checks.Select(c => (c.Id.ToString(), "uncashed"))]));
+            }
+        }
         return alerts;
     }
 
@@ -199,7 +225,7 @@ public sealed partial class AlertService(
 
     private async Task<int> NotifyAsync(AppUser user, NotificationPreference preference, List<PushSubscription> devices, CancellationToken ct)
     {
-        var alerts = (await ComputeAsync(ct)).Where(a => preference.Allows(a.Kind)).ToList();
+        var alerts = (await ComputeAsync(ct, preference.UncashedCheckDays)).Where(a => preference.Allows(a.Kind)).ToList();
         if (alerts.Count == 0)
         {
             return 0;

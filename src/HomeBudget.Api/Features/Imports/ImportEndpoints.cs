@@ -73,7 +73,9 @@ public static partial class ImportEndpoints
                         m.Recurrence.CategoryId)
                     : null,
                 l.Suggestion?.PayeeName,
-                l.Suggestion?.CategoryId))],
+                l.Suggestion?.CategoryId,
+                l.Source.Line.PaymentMethod,
+                l.Source.Line.CheckNumber))],
             analysis.Errors));
     }
 

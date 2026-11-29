@@ -79,6 +79,8 @@ Légende des lots (détail en §6) : **L1** = MVP cœur · **L2** = import et au
 | B11 | Lier un remboursement à une dépense, pour afficher le coût net | L2 |
 | B12 | Avances à recevoir (notes de frais, avance pro, CSE) : montant attendu, statut ouvert ou soldé | L2 |
 | B13 | Historique des modifications d'une opération (qui, quand, avant/après) | L3 |
+| B14 | Mode de paiement d'une opération, en entrée comme en sortie, choisi dans une liste fixe : carte bancaire, chèque (avec son numéro), prélèvement, virement, espèces, PayPal, Wero, autre. Filtre de recherche, modification en masse, export, mode par défaut d'une récurrence ; repéré à l'import (type OFX, numéro de chèque, libellés bancaires usuels) | L5 |
+| B15 | Suivi des chèques non encaissés : un chèque non pointé est en attente. Vue « Chèques » (ancienneté, total par compte, chèque périmé après 1 an et 8 jours, numéros manquants d'un chéquier), alerte après un délai choisi (30 jours par défaut), pointage automatique à l'import du chèque de même numéro et même montant | L5 |
 
 ### C. Catégories et tags
 

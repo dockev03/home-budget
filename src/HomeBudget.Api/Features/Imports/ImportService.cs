@@ -152,6 +152,16 @@ public sealed class ImportService(AppDbContext db, RecurrenceGenerator generator
         var recurrences = await db.Recurrences.AsNoTracking().Include(r => r.Occurrences)
             .Where(r => r.AccountId == accountId && r.ToAccountId == null)
             .ToListAsync(ct);
+        // Chèques saisis à la main (B15) : leur encaissement arrive plus tard, souvent bien au-delà de la fenêtre des doublons.
+        var checkNumbers = lines.Select(l => l.Line.CheckNumber).OfType<string>().Select(n => n.TrimStart('0')).Distinct().ToList();
+        var checks = checkNumbers.Count == 0
+            ? []
+            : (await db.Transactions.AsNoTracking()
+                    .Where(t => t.AccountId == accountId && t.CheckNumber != null && t.ImportHash == null && t.TransferId == null)
+                    .Select(t => new { Existing = new ExistingTransaction(t.Id, t.Date, t.Amount, t.Label, t.ImportHash, t.ReconciliationId == null && t.Lines.Count == 1), t.CheckNumber, t.ReconciliationId })
+                    .ToListAsync(ct))
+                .Where(c => checkNumbers.Contains(c.CheckNumber!.TrimStart('0')))
+                .ToList();
 
         // Une opération existante ou une échéance ne sert qu'une fois.
         var usedTransactions = new HashSet<Guid>(byHash.Values.Select(t => t.Id));
@@ -162,6 +172,16 @@ public sealed class ImportService(AppDbContext db, RecurrenceGenerator generator
             if (byHash.TryGetValue(line.Hash, out var duplicate))
             {
                 result.Add(new(line, ImportLineStatus.Duplicate, duplicate, null));
+                continue;
+            }
+            if (line.Line.CheckNumber is { } number
+                && checks.Where(c => !usedTransactions.Contains(c.Existing.Id) && c.Existing.Amount == line.Line.Amount
+                        && PaymentMethods.SameCheck(c.CheckNumber, number) && c.Existing.Date <= line.Line.Date.AddDays(ProbableDuplicateDays))
+                    .OrderBy(c => c.Existing.Date).FirstOrDefault() is { } check)
+            {
+                usedTransactions.Add(check.Existing.Id);
+                // Un chèque déjà rapproché est verrouillé : l'opération du relevé n'est qu'un doublon probable.
+                result.Add(new(line, check.ReconciliationId is null ? ImportLineStatus.CheckCashed : ImportLineStatus.ProbableDuplicate, check.Existing, null));
                 continue;
             }
             var match = Candidates(line.Line, recurrences, nearbyById)
@@ -254,8 +274,9 @@ public sealed class ImportService(AppDbContext db, RecurrenceGenerator generator
             {
                 continue;
             }
-            var transaction = acceptMatch && line.Match is { } match
-                ? await ApplyMatchAsync(match, line.Source.Line, accounts, ct)
+            var transaction = !acceptMatch ? null
+                : line.Match is { } match ? await ApplyMatchAsync(match, line.Source.Line, accounts, ct)
+                : line.Status == ImportLineStatus.CheckCashed ? await CashCheckAsync(line.Duplicate!.Id, ct)
                 : null;
             if (transaction is not null)
             {
@@ -270,6 +291,8 @@ public sealed class ImportService(AppDbContext db, RecurrenceGenerator generator
                     Date = line.Source.Line.Date,
                     Label = TransactionLabel(line.Source.Line.Label),
                     PayeeId = line.Suggestion?.PayeeId,
+                    PaymentMethod = line.Source.Line.PaymentMethod,
+                    CheckNumber = line.Source.Line.CheckNumber,
                 };
                 transaction.SetLines([new TransactionLine { Amount = line.Source.Line.Amount, CategoryId = line.Suggestion?.CategoryId }]);
                 db.Transactions.Add(transaction);
@@ -277,6 +300,12 @@ public sealed class ImportService(AppDbContext db, RecurrenceGenerator generator
             transaction.RawLabel = string.IsNullOrEmpty(line.Source.Line.Label) ? null : line.Source.Line.Label;
             transaction.ImportHash = line.Source.Hash;
             transaction.ImportBatchId = batch.Id;
+            // Une échéance remplacée prend le mode du relevé si la récurrence n'en a pas (B14).
+            if (transaction.PaymentMethod is null && line.Source.Line.PaymentMethod is { } method)
+            {
+                transaction.PaymentMethod = method;
+                transaction.CheckNumber = line.Source.Line.CheckNumber;
+            }
             // L'opération figure sur le relevé de la banque : elle est pointée.
             transaction.IsCleared = true;
             batch.Created++;
@@ -352,6 +381,16 @@ public sealed class ImportService(AppDbContext db, RecurrenceGenerator generator
         }
         occurrence.Status = OccurrenceStatus.Matched;
         return transaction;
+    }
+
+    /// <summary>
+    /// Pointe le chèque saisi que l'opération du relevé encaisse (B15) : sa date d'émission, son tiers et sa
+    /// catégorie sont conservés. Renvoie null s'il a changé depuis l'aperçu : l'opération est alors importée seule.
+    /// </summary>
+    private async Task<Transaction?> CashCheckAsync(Guid id, CancellationToken ct)
+    {
+        var check = await db.Transactions.FirstOrDefaultAsync(t => t.Id == id, ct);
+        return check is { ImportHash: null, ReconciliationId: null, TransferId: null, CheckNumber: not null } ? check : null;
     }
 
     private static string? TransactionLabel(string label) =>

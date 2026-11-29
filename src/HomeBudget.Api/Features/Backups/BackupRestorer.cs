@@ -78,10 +78,11 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
                 [.. t.Lines.OrderBy(l => l.SortOrder).Select(l => new BackupTransactionLine(
                     l.Id, l.CategoryId, l.Amount, l.Memo, [.. l.Tags.Select(g => g.Id).Order()]))],
                 AuditOf(t), t.RawLabel, t.ImportBatchId, t.ImportHash, t.ReconciliationId, t.ReimbursesId, t.AdvanceId,
-                t.ReferenceMonth))],
+                t.ReferenceMonth, t.PaymentMethod, t.CheckNumber))],
             [.. recurrences.Select(r => new BackupRecurrence(
                 r.Id, r.Label, r.AccountId, r.ToAccountId, r.PayeeId, r.CategoryId, r.Amount, r.Notes, r.Mode, r.StartDate,
-                r.Unit, r.Interval, r.End, r.EndDate, r.Count, r.IsInstallment, r.GenerateFrom, AuditOf(r), r.Tolerance, r.ToleranceUnit, r.IsSubscription, r.BusinessDayShift))],
+                r.Unit, r.Interval, r.End, r.EndDate, r.Count, r.IsInstallment, r.GenerateFrom, AuditOf(r), r.Tolerance, r.ToleranceUnit, r.IsSubscription, r.BusinessDayShift,
+                r.PaymentMethod))],
             [.. occurrences.Select(o => new BackupOccurrence(
                 o.Id, o.RecurrenceId, o.Index, o.ScheduledDate, o.DueDate, o.Status, o.TransactionId, AuditOf(o), o.ExpectedAmount))],
             [.. profiles.Select(p => new BackupImportProfile(
@@ -346,6 +347,8 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
                 ReimbursesId = t.ReimbursesId,
                 AdvanceId = t.AdvanceId,
                 ReferenceMonth = t.ReferenceMonth,
+                PaymentMethod = t.PaymentMethod,
+                CheckNumber = t.PaymentMethod == PaymentMethod.Check ? t.CheckNumber : null,
             }, t.Audit);
             entity.SetLines(t.Lines!.OfType<BackupTransactionLine>().Select(l => new TransactionLine
             {
@@ -383,6 +386,7 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
                 ToleranceUnit = r.ToleranceUnit,
                 IsSubscription = r.IsSubscription,
                 BusinessDayShift = r.BusinessDayShift,
+                PaymentMethod = r.ToAccountId is null ? r.PaymentMethod : null,
             }, r.Audit));
         }
 

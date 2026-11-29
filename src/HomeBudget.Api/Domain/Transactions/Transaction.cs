@@ -49,6 +49,12 @@ public sealed class Transaction : AuditableEntity
     /// </summary>
     public DateOnly? ReferenceMonth { get; set; }
 
+    /// <summary>Mode de paiement (B14) ; null s'il n'est pas renseigné. Jamais posé sur un virement entre comptes.</summary>
+    public PaymentMethod? PaymentMethod { get; set; }
+
+    /// <summary>Numéro du chèque (B15), chiffres seuls ; seulement pour le mode <see cref="Transactions.PaymentMethod.Check"/>.</summary>
+    public string? CheckNumber { get; set; }
+
     public bool IsReconciled => ReconciliationId is not null;
 
     public List<TransactionLine> Lines { get; private set; } = [];

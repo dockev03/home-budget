@@ -270,6 +270,14 @@ public static class RecurrenceEndpoints
             {
                 errors["payeeName"] = ["Un virement n'a pas de tiers."];
             }
+            if (request.PaymentMethod is not null)
+            {
+                errors["paymentMethod"] = ["Un virement entre deux comptes n'a pas de mode de paiement."];
+            }
+        }
+        else
+        {
+            TransactionValidation.CheckPaymentMethod(request.PaymentMethod, null, errors);
         }
         if (request.CategoryId is { } categoryId)
         {
@@ -323,6 +331,7 @@ public static class RecurrenceEndpoints
         recurrence.ToleranceUnit = request.ToleranceUnit ?? ToleranceUnit.Amount;
         recurrence.IsSubscription = request.IsSubscription && request.ToAccountId is null;
         recurrence.BusinessDayShift = request.BusinessDayShift;
+        recurrence.PaymentMethod = request.ToAccountId is null ? request.PaymentMethod : null;
     }
 
     private static async Task<RecurrenceDto> LoadDtoAsync(AppDbContext db, TimeProvider clock, Guid id)
@@ -351,7 +360,8 @@ public static class RecurrenceEndpoints
                 r.Occurrences.Count(o => o.Status == OccurrenceStatus.Pending && o.DueDate <= today),
                 r.Version,
                 r.IsSubscription,
-                r.BusinessDayShift);
+                r.BusinessDayShift,
+                r.PaymentMethod);
         })];
     }
 }

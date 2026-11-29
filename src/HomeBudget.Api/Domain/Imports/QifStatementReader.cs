@@ -76,6 +76,7 @@ public static class QifStatementReader
         {
             label = $"CHEQUE N° {check}";
         }
-        lines.Add(new StatementLine(line, date, amount, StatementText.CleanLabel(label), null));
+        // Champ N : numéro de chèque, ou parfois un code (« ATM », « EFT ») qui n'en est pas un.
+        lines.Add(StatementLine.Create(line, date, amount, StatementText.CleanLabel(label), null, checkNumber: fields.GetValueOrDefault('N')));
     }
 }

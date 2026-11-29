@@ -1,6 +1,7 @@
 import type { Schemas } from '@/api/client'
 import { periodLabel } from './budget'
 import { formatAmount, formatDate } from './format'
+import { paymentMethodTitle, type PaymentMethod } from './labels'
 
 type FieldChange = Schemas['FieldChangeDto']
 type LineChange = Schemas['LineChangeDto']
@@ -16,6 +17,8 @@ const fieldTitles: Record<string, string> = {
   reimburses: 'Dépense remboursée',
   advance: 'Avance',
   referenceMonth: 'Mois concerné',
+  paymentMethod: 'Mode de paiement',
+  checkNumber: 'N° de chèque',
   lines: 'Ventilation',
 }
 
@@ -26,6 +29,8 @@ function value(field: string, raw: string | null): string {
       return formatDate(raw)
     case 'referenceMonth':
       return periodLabel(raw)
+    case 'paymentMethod':
+      return paymentMethodTitle(raw as PaymentMethod) ?? raw
     case 'cleared':
       return raw === 'true' ? 'pointée' : 'non pointée'
     case 'reconciled':

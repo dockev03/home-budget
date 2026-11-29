@@ -16,7 +16,8 @@ public sealed record TransactionFilter(
     decimal? MaxAmount,
     string? Search,
     bool? Cleared,
-    Guid? TagId = null)
+    Guid? TagId = null,
+    PaymentMethod? PaymentMethod = null)
 {
     public async Task<IQueryable<Transaction>> ApplyAsync(AppDbContext db, IQueryable<Transaction> query, CancellationToken ct = default)
     {
@@ -57,6 +58,10 @@ public sealed record TransactionFilter(
             var bound = Math.Abs(max);
             query = query.Where(t => t.Amount <= bound && t.Amount >= -bound);
         }
+        if (PaymentMethod is { } method)
+        {
+            query = query.Where(t => t.PaymentMethod == method);
+        }
         if (Cleared is { } isCleared)
         {
             query = query.Where(t => t.IsCleared == isCleared);
@@ -67,6 +72,7 @@ public sealed record TransactionFilter(
             query = query.Where(t =>
                 EF.Functions.Like(t.Label, pattern, "\\")
                 || EF.Functions.Like(t.Notes, pattern, "\\")
+                || EF.Functions.Like(t.CheckNumber, pattern, "\\")
                 || db.Payees.Any(p => p.Id == t.PayeeId && EF.Functions.Like(p.Name, pattern, "\\"))
                 || t.Lines.Any(l => EF.Functions.Like(l.Memo, pattern, "\\")));
         }

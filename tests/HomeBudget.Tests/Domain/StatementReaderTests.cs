@@ -2,6 +2,7 @@ using System.Text;
 
 using HomeBudget.Api.Domain.Imports;
 using HomeBudget.Api.Domain.Recurrences;
+using HomeBudget.Api.Domain.Transactions;
 
 namespace HomeBudget.Tests.Domain;
 
@@ -53,9 +54,11 @@ public sealed class StatementReaderTests
 
         result.Errors.ShouldBeEmpty();
         result.Lines.Count.ShouldBe(4);
-        result.Lines[0].ShouldBe(new StatementLine(8, D(2026, 11, 24), -29.99m, "ACHAT CB SUPERMARCHE 23.11.26 CARTE NUMERO 123", null));
+        result.Lines[0].ShouldBe(new StatementLine(8, D(2026, 11, 24), -29.99m, "ACHAT CB SUPERMARCHE 23.11.26 CARTE NUMERO 123", null, PaymentMethod.Card));
         result.Lines[2].Amount.ShouldBe(2500m);
         result.Lines[3].Label.ShouldBe("CHEQUE N 1234567");
+        // Le mode et le numéro du chèque viennent du libellé (B14, B15).
+        (result.Lines[3].PaymentMethod, result.Lines[3].CheckNumber).ShouldBe((PaymentMethod.Check, "1234567"));
     }
 
     [Fact]
@@ -98,9 +101,12 @@ public sealed class StatementReaderTests
 
         result.Errors.ShouldBeEmpty();
         result.Lines.Count.ShouldBe(4);
-        result.Lines[0].ShouldBe(new StatementLine(1, D(2026, 11, 24), -29.99m, "ACHAT CB SUPERMARCHE 23.11.26", "AB1$C2%D@"));
+        result.Lines[0].ShouldBe(new StatementLine(1, D(2026, 11, 24), -29.99m, "ACHAT CB SUPERMARCHE 23.11.26", "AB1$C2%D@", PaymentMethod.Card));
         result.Lines[2].Amount.ShouldBe(2500m);
         result.Lines[3].Label.ShouldBe("CHEQUE");
+        // TRNTYPE et CHECKNUM d'abord, le libellé quand le type est générique (PAYMENT).
+        result.Lines.Select(l => (l.PaymentMethod, l.CheckNumber)).ShouldBe(
+            [(PaymentMethod.Card, null), (PaymentMethod.DirectDebit, null), (PaymentMethod.Transfer, null), (PaymentMethod.Check, "1234567")]);
     }
 
     [Fact]
@@ -133,6 +139,14 @@ public sealed class StatementReaderTests
         result.Lines.Select(l => (l.Line, l.Date, l.Amount, l.Label)).ShouldBe(
             [(2, D(2026, 11, 25), -1234.56m, "Loyer Novembre"), (7, D(2026, 11, 26), 15.20m, "Remboursement")]);
         result.Errors.ShouldHaveSingleItem().Line.ShouldBe(11);
+    }
+
+    [Fact]
+    public void Qif_check_number_field_marks_a_check_but_not_a_code()
+    {
+        var result = QifStatementReader.Read("!Type:Bank\nD02/11/2026\nT-45\nN0001234\nPJardinier\n^\nD03/11/2026\nT-20\nNATM\nPDivers\n^\n");
+
+        result.Lines.Select(l => (l.PaymentMethod, l.CheckNumber)).ShouldBe([(PaymentMethod.Check, "0001234"), ((PaymentMethod?)null, null)]);
     }
 
     [Theory]

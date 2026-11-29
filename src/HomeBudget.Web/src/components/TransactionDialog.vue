@@ -27,7 +27,7 @@ import {
 } from '@/utils/format'
 import { cleanTags, correctionOf, isCorrection, recentShortcuts, type Correction } from '@/utils/learning'
 import { netCostText } from '@/utils/reconciliation'
-import { categoryKindTitle } from '@/utils/labels'
+import { categoryKindTitle, paymentMethods, type PaymentMethod } from '@/utils/labels'
 import { required } from '@/utils/rules'
 import { authorText } from '@/utils/users'
 import TransactionAttachments from '@/components/TransactionAttachments.vue'
@@ -63,6 +63,9 @@ const isCleared = ref(false)
 const split = ref(false)
 const lines = ref<Line[]>([emptyLine()])
 const transferCategoryId = ref<string | null>(null)
+/** Mode de paiement (B14) et numéro du chèque (B15). */
+const paymentMethod = ref<PaymentMethod | null>(null)
+const checkNumber = ref('')
 const transferVersion = ref<number | null>(null)
 
 const payeeItems = ref<string[]>([])
@@ -152,6 +155,7 @@ const amountRule = (v: string) => {
   return amount !== 0 || 'Le montant ne peut pas être nul.'
 }
 const positiveRule = (v: string) => (parseAmount(v) ?? 0) > 0 || 'Montant positif attendu.'
+const checkNumberRule = (v: string) => /^\d*$/.test(v.trim()) || 'Chiffres seulement.'
 const differentAccount = (v: string | null) => v !== accountId.value || 'Choisissez deux comptes différents.'
 
 function readLastAccount(): string | null {
@@ -188,6 +192,8 @@ async function reset() {
   reimbursesId.value = null
   advanceId.value = null
   referenceMonth.value = ''
+  paymentMethod.value = null
+  checkNumber.value = ''
   expenseItems.value = []
   advanceItems.value = []
   await reference.load()
@@ -245,6 +251,9 @@ async function reset() {
   }))
   split.value = t.lines.length > 1
   referenceMonth.value = duplicate ? '' : (t.referenceMonth?.slice(0, 7) ?? '')
+  // Une copie garde le mode, pas le numéro : un chèque ne sert qu'une fois.
+  paymentMethod.value = t.paymentMethod ?? null
+  checkNumber.value = duplicate ? '' : (t.checkNumber ?? '')
   reimbursesId.value = duplicate ? null : (t.reimbursesId ?? null)
   advanceId.value = duplicate ? null : (t.advanceId ?? null)
   if (!duplicate && t.amount > 0) void loadLinkItems(t)
@@ -412,6 +421,8 @@ async function save() {
         isCleared: isCleared.value,
         referenceMonth:
           showReferenceMonth.value && referenceMonth.value ? `${referenceMonth.value}-01` : null,
+        paymentMethod: paymentMethod.value,
+        checkNumber: paymentMethod.value === 'Check' ? checkNumber.value.trim() || null : null,
         lines: lines.value.map((l) => ({
           categoryId: l.categoryId,
           amount: roundCents(sign.value * parseAmount(l.amount)!),
@@ -703,6 +714,30 @@ async function remove() {
                 @update:search="searchPayees"
                 @focus="searchPayees(payeeName)"
               />
+
+              <v-row dense>
+                <v-col cols="12" :sm="paymentMethod === 'Check' ? 6 : 12">
+                  <v-select
+                    v-model="paymentMethod"
+                    :items="paymentMethods"
+                    label="Mode de paiement"
+                    clearable
+                    data-testid="payment-method"
+                  />
+                </v-col>
+                <v-col v-if="paymentMethod === 'Check'" cols="12" sm="6">
+                  <v-text-field
+                    v-model="checkNumber"
+                    label="N° de chèque"
+                    inputmode="numeric"
+                    maxlength="20"
+                    :rules="[checkNumberRule]"
+                    hint="Non pointé tant qu’il n’est pas encaissé"
+                    persistent-hint
+                    data-testid="check-number"
+                  />
+                </v-col>
+              </v-row>
 
               <v-autocomplete
                 v-if="!split"

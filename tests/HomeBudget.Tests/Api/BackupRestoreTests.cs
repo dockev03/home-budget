@@ -59,6 +59,7 @@ public sealed class BackupRestoreTests
             isInstallment = false,
             isSubscription = true,
             businessDayShift = "None",
+            paymentMethod = "DirectDebit",
         };
         var recurrence = await admin.CreateAsync("/api/recurrences", box);
         (await admin.PutAsync($"/api/recurrences/{recurrence.GetProperty("id").GetGuid()}", box with { businessDayShift = "Next" }, recurrence.Version()))
@@ -82,6 +83,8 @@ public sealed class BackupRestoreTests
             payeeName = "Boulangerie Paul",
             lines = new[] { new { categoryId = groceries, amount = -12.34m } },
             referenceMonth = TestScenario.Iso(TestScenario.Today.AddMonths(-1)),
+            paymentMethod = "Check",
+            checkNumber = "0001234",
         }, imported.Version());
 
         // Compte rapproché, remboursement lié à une dépense et à une avance.
@@ -256,7 +259,7 @@ public sealed class BackupRestoreTests
 
         var document = JsonNode.Parse(backup)!;
         document["format"]!.GetValue<string>().ShouldBe("home-budget-backup");
-        document["formatVersion"]!.GetValue<int>().ShouldBe(14);
+        document["formatVersion"]!.GetValue<int>().ShouldBe(15);
         document["cardStatements"]!.AsArray().Count(s => s!["amount"]!.GetValue<decimal>() == 42.5m).ShouldBe(1);
         document["accounts"]!.AsArray().Count(a => a!["debitAccountId"] is not null && a["cardDebitDay"]!.GetValue<int>() == 5).ShouldBe(1);
         document["savingsRates"]!.AsArray().Select(r => r!["annualRate"]!.GetValue<decimal>()).Order().ShouldBe([1.5m, 1.6125m]);
@@ -299,6 +302,8 @@ public sealed class BackupRestoreTests
         document["advances"]!.AsArray().Count.ShouldBe(1);
         document["transactions"]!.AsArray().Count(t => t!["reconciliationId"] is not null).ShouldBe(2);
         document["transactions"]!.AsArray().Count(t => t!["referenceMonth"] is not null).ShouldBe(1);
+        document["transactions"]!.AsArray().Count(t => t!["checkNumber"]?.GetValue<string>() == "0001234" && t["paymentMethod"]!.GetValue<string>() == "Check").ShouldBe(1);
+        document["recurrences"]![0]!["paymentMethod"]!.GetValue<string>().ShouldBe("DirectDebit");
         document["recurrences"]![0]!["isSubscription"]!.GetValue<bool>().ShouldBeTrue();
         document["tags"]!.AsArray().Count.ShouldBe(2);
         document["labelRules"]!.AsArray().ShouldHaveSingleItem()!["key"]!.GetValue<string>().ShouldBe("BOULANGERIE");

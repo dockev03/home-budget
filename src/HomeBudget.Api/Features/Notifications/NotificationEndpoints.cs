@@ -47,8 +47,10 @@ public static class NotificationEndpoints
         return app;
     }
 
+    /// <param name="UncashedCheckDays">Alerte pour un chèque non encaissé après ce nombre de jours (B15) ; 0 : désactivée.</param>
     public sealed record PreferencesDto(
-        bool BudgetAlerts, bool ForecastAlerts, bool DueTomorrowAlerts, bool PendingAlerts, EmailSummaryFrequency EmailSummary);
+        bool BudgetAlerts, bool ForecastAlerts, bool DueTomorrowAlerts, bool PendingAlerts, EmailSummaryFrequency EmailSummary,
+        int UncashedCheckDays);
 
     /// <param name="Endpoint">Adresse push, pour reconnaître l'appareil courant.</param>
     public sealed record PushDeviceDto(Guid Id, string Endpoint, string? Device, DateTimeOffset CreatedAt, DateTimeOffset? LastSuccessAt);
@@ -65,13 +67,15 @@ public static class NotificationEndpoints
         IReadOnlyList<PushDeviceDto> Devices);
 
     /// <param name="Email">Adresse de réception du résumé ; vide pour la retirer.</param>
+    /// <param name="UncashedCheckDays">Alerte pour un chèque non encaissé après ce nombre de jours (B15) ; 0 la désactive, absent la laisse inchangée.</param>
     public sealed record PreferencesRequest(
         bool BudgetAlerts,
         bool ForecastAlerts,
         bool DueTomorrowAlerts,
         bool PendingAlerts,
         EmailSummaryFrequency EmailSummary,
-        [property: StringLength(256)] string? Email);
+        [property: StringLength(256)] string? Email,
+        [property: Range(0, NotificationPreference.MaxUncashedCheckDays)] int? UncashedCheckDays = null);
 
     public sealed record SubscriptionKeys(
         [property: Required, StringLength(PushSubscription.MaxKeyLength)] string P256dh,
@@ -108,7 +112,8 @@ public static class NotificationEndpoints
             email.IsConfigured,
             user?.Email,
             new PreferencesDto(
-                preference.BudgetAlerts, preference.ForecastAlerts, preference.DueTomorrowAlerts, preference.PendingAlerts, preference.EmailSummary),
+                preference.BudgetAlerts, preference.ForecastAlerts, preference.DueTomorrowAlerts, preference.PendingAlerts, preference.EmailSummary,
+                preference.UncashedCheckDays),
             [.. devices.Select(ToDto)]);
     }
 
@@ -171,6 +176,7 @@ public static class NotificationEndpoints
         preference.DueTomorrowAlerts = request.DueTomorrowAlerts;
         preference.PendingAlerts = request.PendingAlerts;
         preference.EmailSummary = request.EmailSummary;
+        preference.UncashedCheckDays = request.UncashedCheckDays ?? preference.UncashedCheckDays;
         await db.SaveChangesAsync(ct);
         return TypedResults.Ok(await SettingsAsync(userId, db, users, push, email, ct));
     }

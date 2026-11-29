@@ -2248,6 +2248,7 @@ export interface paths {
                     search?: string;
                     cleared?: boolean;
                     tagId?: string;
+                    paymentMethod?: components["schemas"]["PaymentMethod"];
                     cursor?: string;
                     limit?: number;
                 };
@@ -5845,6 +5846,7 @@ export interface paths {
                     search?: string;
                     cleared?: boolean;
                     tagId?: string;
+                    paymentMethod?: components["schemas"]["PaymentMethod"];
                 };
                 header?: never;
                 path?: never;
@@ -6914,6 +6916,44 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/checks/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Chèques émis ou reçus non encaissés (non pointés), du plus ancien au plus récent, avec les totaux par compte et les numéros manquants. */
+        get: {
+            parameters: {
+                query?: {
+                    accountId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PendingChecksDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -10001,6 +10041,7 @@ export interface components {
             /** @default false */
             isSubscription: boolean;
             businessDayShift?: components["schemas"]["BusinessDayShift"];
+            paymentMethod?: null | components["schemas"]["PaymentMethod"];
         };
         BackupSavedReport: {
             /** Format: uuid */
@@ -10139,6 +10180,8 @@ export interface components {
             advanceId?: null | string;
             /** Format: date */
             referenceMonth?: null | string;
+            paymentMethod?: null | components["schemas"]["PaymentMethod"];
+            checkNumber?: null | string;
         };
         BackupTransactionChange: {
             /** Format: uuid */
@@ -10326,6 +10369,9 @@ export interface components {
             /** Format: uuid */
             categoryId: null | string;
         };
+        BulkPaymentMethod: {
+            paymentMethod: null | components["schemas"]["PaymentMethod"];
+        };
         BulkUpdateRequest: {
             ids: string[];
             category: null | components["schemas"]["BulkCategory"];
@@ -10335,6 +10381,7 @@ export interface components {
             isCleared: null | boolean;
             addTags: null | string[];
             removeTags: null | string[];
+            paymentMethod?: null | components["schemas"]["BulkPaymentMethod"];
         };
         BulkUpdateResult: {
             /** Format: int32 */
@@ -10478,6 +10525,13 @@ export interface components {
         ChangePasswordRequest: {
             currentPassword: string;
             newPassword: string;
+        };
+        CheckGapDto: {
+            /** Format: uuid */
+            accountId: string;
+            after: string;
+            before: string;
+            missing: string[];
         };
         ChildcareDeclarationDto: {
             /** Format: uuid */
@@ -10938,7 +10992,7 @@ export interface components {
             acceptMatch: boolean;
         };
         /** @enum {unknown} */
-        ImportLineStatus: "New" | "Duplicate" | "ProbableDuplicate" | "Match";
+        ImportLineStatus: "New" | "Duplicate" | "ProbableDuplicate" | "Match" | "CheckCashed";
         ImportOccurrenceDto: {
             /** Format: uuid */
             recurrenceId: string;
@@ -10974,6 +11028,8 @@ export interface components {
             suggestedPayeeName: null | string;
             /** Format: uuid */
             suggestedCategoryId: null | string;
+            paymentMethod: null | components["schemas"]["PaymentMethod"];
+            checkNumber: null | string;
         };
         ImportProfileDto: {
             /** Format: uuid */
@@ -11295,6 +11351,43 @@ export interface components {
             usageCount: number;
             reimburser: components["schemas"]["Reimburser"];
         };
+        /** @enum {unknown} */
+        PaymentMethod: "Card" | "Check" | "DirectDebit" | "Transfer" | "Cash" | "PayPal" | "Wero" | "Other" | null;
+        PendingCheckDto: {
+            /** Format: uuid */
+            transactionId: string;
+            /** Format: uuid */
+            accountId: string;
+            /** Format: date */
+            date: string;
+            checkNumber: null | string;
+            payeeName: null | string;
+            label: null | string;
+            /** Format: double */
+            amount: number;
+            /** Format: int32 */
+            ageDays: number;
+            /** Format: date */
+            expiresOn: string;
+            isExpired: boolean;
+            /** Format: int32 */
+            version: number;
+        };
+        PendingChecksDto: {
+            items: components["schemas"]["PendingCheckDto"][];
+            accounts: components["schemas"]["PendingCheckTotalDto"][];
+            gaps: components["schemas"]["CheckGapDto"][];
+        };
+        PendingCheckTotalDto: {
+            /** Format: uuid */
+            accountId: string;
+            /** Format: int32 */
+            count: number;
+            /** Format: double */
+            issued: number;
+            /** Format: double */
+            received: number;
+        };
         PendingOccurrenceDto: {
             /** Format: uuid */
             id: string;
@@ -11360,6 +11453,8 @@ export interface components {
             dueTomorrowAlerts: boolean;
             pendingAlerts: boolean;
             emailSummary: components["schemas"]["EmailSummaryFrequency"];
+            /** Format: int32 */
+            uncashedCheckDays: number;
         };
         PreferencesRequest: {
             budgetAlerts: boolean;
@@ -11368,6 +11463,8 @@ export interface components {
             pendingAlerts: boolean;
             emailSummary: components["schemas"]["EmailSummaryFrequency"];
             email: null | string;
+            /** Format: int32 */
+            uncashedCheckDays?: null | number;
         };
         ProblemDetails: {
             type?: null | string;
@@ -11505,6 +11602,7 @@ export interface components {
             version: number;
             isSubscription: boolean;
             businessDayShift: components["schemas"]["BusinessDayShift"];
+            paymentMethod: null | components["schemas"]["PaymentMethod"];
         };
         /** @enum {unknown} */
         RecurrenceEnd: "Never" | "OnDate" | "AfterCount";
@@ -11540,6 +11638,7 @@ export interface components {
             /** @default false */
             isSubscription: boolean;
             businessDayShift?: components["schemas"]["BusinessDayShift"];
+            paymentMethod?: null | components["schemas"]["PaymentMethod"];
         };
         /** @enum {unknown} */
         Reimburser: "None" | "PrimaryInsurance" | "Mutual";
@@ -12088,6 +12187,8 @@ export interface components {
             attachmentCount: number;
             /** Format: date */
             referenceMonth: null | string;
+            paymentMethod: null | components["schemas"]["PaymentMethod"];
+            checkNumber: null | string;
         };
         TransactionLineDto: {
             /** Format: uuid */
@@ -12129,6 +12230,8 @@ export interface components {
             lines: components["schemas"]["TransactionLineRequest"][];
             /** Format: date */
             referenceMonth?: null | string;
+            paymentMethod?: null | components["schemas"]["PaymentMethod"];
+            checkNumber?: null | string;
         };
         TransferDto: {
             /** Format: uuid */

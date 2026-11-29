@@ -5,6 +5,7 @@ using HomeBudget.Api.Domain.Periods;
 using HomeBudget.Api.Domain.Recurrences;
 using HomeBudget.Api.Domain.Rules;
 using HomeBudget.Api.Domain.Tags;
+using HomeBudget.Api.Domain.Transactions;
 
 namespace HomeBudget.Api.Features.Backups;
 
@@ -286,6 +287,14 @@ public static class BackupValidator
             {
                 errors.Add($"{where} : mois concerné invalide.");
             }
+            if (t.PaymentMethod is { } method)
+            {
+                Defined(where, method, errors);
+            }
+            if (t.CheckNumber is not null && PaymentMethods.NormalizeCheckNumber(t.CheckNumber) != t.CheckNumber)
+            {
+                errors.Add($"{where} : numéro de chèque invalide.");
+            }
             if (t.ReconciliationId is { } reconciliationId
                 && (!reconciliationAccounts.TryGetValue(reconciliationId, out var reconciledAccount) || reconciledAccount != t.AccountId))
             {
@@ -339,6 +348,10 @@ public static class BackupValidator
             Defined(where, r.Unit, errors);
             Defined(where, r.End, errors);
             Defined(where, r.BusinessDayShift, errors);
+            if (r.PaymentMethod is { } recurrenceMethod)
+            {
+                Defined(where, recurrenceMethod, errors);
+            }
             if (!new AmountTolerance(r.Tolerance, r.ToleranceUnit).IsValid)
             {
                 errors.Add($"{where} : tolérance invalide.");

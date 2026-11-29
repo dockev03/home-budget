@@ -4,6 +4,7 @@ import { api } from '@/api/client'
 import { ApiError, unwrap } from '@/api/errors'
 import { useReferenceStore } from '@/stores/reference'
 import { bulkMessage, cleanTags } from '@/utils/learning'
+import { paymentMethods, paymentMethodTitle, type PaymentMethod } from '@/utils/labels'
 
 /** Modification en masse (B10) des opérations cochées : seuls les champs renseignés changent. */
 const props = defineProps<{ ids: string[] }>()
@@ -16,6 +17,13 @@ const categoryId = ref<string | null>(null)
 const payeeName = ref<string | null>(null)
 const accountId = ref<string | null>(null)
 const cleared = ref<boolean | null>(null)
+/** Mode de paiement (B14) : « inchangé », « aucun » (retiré) ou un mode. */
+const paymentMethod = ref<PaymentMethod | 'unchanged' | 'none'>('unchanged')
+const paymentItems = [
+  { value: 'unchanged', title: 'Inchangé' },
+  ...paymentMethods,
+  { value: 'none', title: 'Aucun (retirer le mode)' },
+]
 const addTags = ref<string[]>([])
 const removeTags = ref<string[]>([])
 const tagItems = ref<string[]>([])
@@ -43,6 +51,9 @@ const changes = computed(() => {
   if (payeeName.value?.trim()) list.push(`tiers « ${payeeName.value.trim()} »`)
   if (accountId.value) list.push(`compte « ${reference.accountById.get(accountId.value)?.name ?? '?'} »`)
   if (cleared.value !== null) list.push(cleared.value ? 'pointées' : 'dépointées')
+  if (paymentMethod.value === 'none') list.push('sans mode de paiement')
+  else if (paymentMethod.value !== 'unchanged')
+    list.push(`mode de paiement « ${paymentMethodTitle(paymentMethod.value)} »`)
   const added = cleanTags(addTags.value)
   if (added.length) list.push(`tags ajoutés : ${added.join(', ')}`)
   const removed = cleanTags(removeTags.value)
@@ -56,6 +67,7 @@ watch(open, async (value) => {
   payeeName.value = null
   accountId.value = null
   cleared.value = null
+  paymentMethod.value = 'unchanged'
   addTags.value = []
   removeTags.value = []
   confirming.value = false
@@ -97,6 +109,10 @@ async function apply() {
           payeeName: payeeName.value?.trim() || null,
           accountId: accountId.value,
           isCleared: cleared.value,
+          paymentMethod:
+            paymentMethod.value === 'unchanged'
+              ? null
+              : { paymentMethod: paymentMethod.value === 'none' ? null : paymentMethod.value },
           addTags: added.length ? added : null,
           removeTags: removed.length ? removed : null,
         },
@@ -132,6 +148,14 @@ async function apply() {
         />
         <v-select v-model="accountId" :items="accountItems" label="Compte" clearable />
         <v-select v-model="cleared" :items="clearedItems" label="Pointage" />
+        <v-select
+          v-model="paymentMethod"
+          :items="paymentItems"
+          label="Mode de paiement"
+          hint="Changer le mode retire le numéro de chèque"
+          persistent-hint
+          class="mb-2"
+        />
         <v-combobox
           v-model="addTags"
           :items="tagItems"

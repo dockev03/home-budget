@@ -19,6 +19,9 @@ public enum AlertKind
 
     /// <summary>Résumé par e-mail (M2).</summary>
     EmailSummary,
+
+    /// <summary>Chèque non encaissé depuis le nombre de jours choisi (B15).</summary>
+    UncashedCheck,
 }
 
 /// <summary>

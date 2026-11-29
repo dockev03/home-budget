@@ -176,6 +176,8 @@ public sealed class TransactionHistoryInterceptor(IHttpContextAccessor http, Tim
         Field("reimburses", old.ReimbursesId?.ToString(), current.ReimbursesId?.ToString());
         Field("advance", old.AdvanceId?.ToString(), current.AdvanceId?.ToString());
         Field("referenceMonth", Month(old.ReferenceMonth), Month(current.ReferenceMonth));
+        Field("paymentMethod", old.PaymentMethod?.ToString(), current.PaymentMethod?.ToString());
+        Field("checkNumber", old.CheckNumber, current.CheckNumber);
         if (JsonSerializer.Serialize(oldLines, Json) != JsonSerializer.Serialize(newLines, Json))
         {
             changes.Add(new TransactionFieldChange("lines", BeforeLines: oldLines, AfterLines: newLines));

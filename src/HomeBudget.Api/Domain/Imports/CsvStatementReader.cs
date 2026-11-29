@@ -38,7 +38,7 @@ public static class CsvStatementReader
                 errors.Add(new(lineNumber, error));
                 continue;
             }
-            lines.Add(new StatementLine(lineNumber, parsed, amount, StatementText.CleanLabel(Field(fields, options.LabelColumn)), null));
+            lines.Add(StatementLine.Create(lineNumber, parsed, amount, StatementText.CleanLabel(Field(fields, options.LabelColumn)), null));
         }
         if (!started)
         {

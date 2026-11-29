@@ -48,11 +48,12 @@ public sealed record BackupDocument(
     List<BackupSavedReport?>? SavedReports = null,
     List<BackupAttachment?>? Attachments = null,
     List<BackupChildcareDeclaration?>? ChildcareDeclarations = null,
-    List<BackupSavingsRate?>? SavingsRates = null)
+    List<BackupSavingsRate?>? SavingsRates = null,
+    List<BackupCardStatement?>? CardStatements = null)
 {
     public const string FormatName = "home-budget-backup";
 
-    public const int CurrentVersion = 13;
+    public const int CurrentVersion = 14;
 
     /// <summary>Version 1 : sans profils ni historique d'import (étapes 1 à 4), toujours restaurable.</summary>
     public const int MinVersion = 1;
@@ -98,6 +99,9 @@ public sealed record BackupDocument(
 
     /// <summary>Version 13 : taux de rémunération des livrets, passés et programmés (A9).</summary>
     public const int SavingsRatesVersion = 13;
+
+    /// <summary>Version 14 : cartes à débit différé, leur compte courant, leurs jours d'arrêté et de débit, et leurs relevés (A10).</summary>
+    public const int DeferredCardsVersion = 14;
 }
 
 /// <summary>Traçabilité (K2) et version de concurrence, conservées à la restauration.</summary>
@@ -136,11 +140,17 @@ public sealed record BackupAccount(
     int SortOrder,
     BackupAudit? Audit,
     bool? IsEmergencyFund = null,
-    Guid? HolderId = null);
+    Guid? HolderId = null,
+    Guid? DebitAccountId = null,
+    int? CardCutoffDay = null,
+    int? CardDebitDay = null);
 
 /// <summary>Conditions d'un crédit (A8).</summary>
 public sealed record BackupLoan(
     Guid Id, Guid AccountId, decimal Principal, decimal AnnualRate, int DurationMonths, DateOnly FirstPaymentDate, decimal MonthlyInsurance, BackupAudit? Audit);
+
+/// <summary>Relevé d'un cycle clôturé d'une carte à débit différé (A10), avec le virement qui le débite.</summary>
+public sealed record BackupCardStatement(Guid Id, Guid AccountId, DateOnly CycleEnd, DateOnly DebitDate, decimal Amount, Guid? TransferId);
 
 /// <summary>Taux de rémunération d'un livret à partir d'une date (A9).</summary>
 public sealed record BackupSavingsRate(Guid Id, Guid AccountId, DateOnly EffectiveFrom, decimal AnnualRate, BackupAudit? Audit);

@@ -200,6 +200,7 @@ public static class BackupValidator
             Defined(where, a.Visibility, errors);
             Amount(where, a.InitialBalance, errors);
             Amount(where, a.OverdraftThreshold, errors);
+            DeferredCard(where, a, accounts, errors);
             Audit(where, a.Audit, errors);
         }
 
@@ -517,6 +518,32 @@ public static class BackupValidator
             Audit(where, r.Audit, errors);
         }
 
+        if (document.FormatVersion >= BackupDocument.DeferredCardsVersion && (document.CardStatements is null || document.CardStatements.Contains(null)))
+        {
+            errors.Add("Fichier incomplet : la liste des relevés de carte est attendue.");
+        }
+        UniqueIds("relevé de carte", (document.CardStatements ?? []).OfType<BackupCardStatement>().Select(s => s.Id), errors);
+        var statementCycles = new HashSet<(Guid, DateOnly)>();
+        foreach (var s in (document.CardStatements ?? []).OfType<BackupCardStatement>())
+        {
+            var where = $"Relevé de carte {s.Id}";
+            Reference(where, "compte", s.AccountId, accountIds, errors);
+            if (accountById.TryGetValue(s.AccountId, out var account) && account.Type != Domain.Accounts.AccountType.DeferredCard)
+            {
+                errors.Add($"{where} : le compte doit être une carte à débit différé.");
+            }
+            if (!statementCycles.Add((s.AccountId, s.CycleEnd)))
+            {
+                errors.Add($"{where} : deux relevés de la même carte ont le même arrêté.");
+            }
+            if (s.CycleEnd < Transactions.TransactionValidation.MinDate || s.CycleEnd > Transactions.TransactionValidation.MaxDate
+                || s.DebitDate <= s.CycleEnd || s.DebitDate > Transactions.TransactionValidation.MaxDate)
+            {
+                errors.Add($"{where} : dates invalides.");
+            }
+            Amount(where, s.Amount, errors);
+        }
+
         UniqueIds("part de répartition", (document.MemberShares ?? []).Select(m => m!.Id), errors);
         var shareUsers = new HashSet<Guid>();
         foreach (var m in (document.MemberShares ?? []).OfType<BackupMemberShare>())
@@ -776,6 +803,29 @@ public static class BackupValidator
         if (Math.Abs(amount) > MaxAmount || decimal.Round(amount, 2) != amount)
         {
             errors.Add($"{where} : montant invalide ({amount}).");
+        }
+    }
+
+    /// <summary>Carte à débit différé (A10) : compte courant existant et jours valides ; aucun de ces champs sur un autre compte.</summary>
+    private static void DeferredCard(string where, BackupAccount account, List<BackupAccount?> accounts, Errors errors)
+    {
+        if (account.Type != Domain.Accounts.AccountType.DeferredCard)
+        {
+            if (account.DebitAccountId is not null || account.CardCutoffDay is not null || account.CardDebitDay is not null)
+            {
+                errors.Add($"{where} : seule une carte à débit différé a un compte débité et des jours d'arrêté et de débit.");
+            }
+            return;
+        }
+        if (account.DebitAccountId is not { } debitAccountId
+            || !accounts.Any(a => a is not null && a.Id == debitAccountId && a.Id != account.Id && a.Type == Domain.Accounts.AccountType.Checking))
+        {
+            errors.Add($"{where} : la carte doit être rattachée à un compte courant de la sauvegarde.");
+        }
+        if (account.CardCutoffDay is not (>= Domain.Accounts.DeferredCardCycle.MinDay and <= Domain.Accounts.DeferredCardCycle.MaxDay)
+            || account.CardDebitDay is not (>= Domain.Accounts.DeferredCardCycle.MinDay and <= Domain.Accounts.DeferredCardCycle.MaxDay))
+        {
+            errors.Add($"{where} : jours d'arrêté et de débit invalides (1 à 31).");
         }
     }
 

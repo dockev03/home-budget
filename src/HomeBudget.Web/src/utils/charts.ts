@@ -307,6 +307,7 @@ export function netWorthOption(points: Schemas['NetWorthPointDto'][], colors: Ch
     Investment: colors.forecast,
     Cash: colors.scenario,
     Credit: colors.threshold,
+    DeferredCard: colors.expenses,
   }
   const types = (Object.keys(typeColors) as Schemas['AccountType'][]).filter((type) =>
     points.some((p) => p.byType.some((t) => t.type === type)),

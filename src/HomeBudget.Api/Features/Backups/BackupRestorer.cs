@@ -50,6 +50,7 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
         var goals = await db.SavingsGoals.AsNoTracking().OrderBy(g => g.Id).ToListAsync(ct);
         var loans = await db.Loans.AsNoTracking().OrderBy(l => l.Id).ToListAsync(ct);
         var savingsRates = await db.SavingsRates.AsNoTracking().OrderBy(r => r.Id).ToListAsync(ct);
+        var cardStatements = await db.CardStatements.AsNoTracking().OrderBy(s => s.Id).ToListAsync(ct);
         var shares = await db.MemberShares.AsNoTracking().OrderBy(m => m.Id).ToListAsync(ct);
         var reports = await db.SavedReports.AsNoTracking().OrderBy(r => r.Id).ToListAsync(ct);
         var attachments = await db.Attachments.AsNoTracking().OrderBy(a => a.Id).ToListAsync(ct);
@@ -66,7 +67,8 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
                 settings.EnvelopeSince),
             [.. accounts.Select(a => new BackupAccount(
                 a.Id, a.Name, a.Type, a.InitialBalance, a.InitialDate, a.OwnerId, a.Visibility, a.Color, a.Icon,
-                a.IncludeInForecast, a.IncludeInNetWorth, a.OverdraftThreshold, a.IsArchived, a.SortOrder, AuditOf(a), a.IsEmergencyFund, a.HolderId))],
+                a.IncludeInForecast, a.IncludeInNetWorth, a.OverdraftThreshold, a.IsArchived, a.SortOrder, AuditOf(a), a.IsEmergencyFund, a.HolderId,
+                a.DebitAccountId, a.CardCutoffDay, a.CardDebitDay))],
             [.. categories.Select(c => new BackupCategory(
                 c.Id, c.ParentId, c.Name, c.Kind, c.Color, c.Icon, c.SortOrder, c.IsArchived, AuditOf(c), c.ExcludeFromSplit, c.CarryOverSince, c.FamilyRole))],
             [.. payees.Select(p => new BackupPayee(p.Id, p.Name, AuditOf(p), p.Reimburser))],
@@ -111,7 +113,8 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
                 d.NetHourlyRate, d.NetSalary, d.MaintenanceAllowance, d.MealAllowance, d.MileageAllowance, d.Advance, d.LongCareDays,
                 d.DisabledChildCare, d.IsContractEnd, d.ContractEndDate, d.PrecariousnessAllowance, d.PaidLeaveCompensation,
                 d.NoticeCompensation, d.TerminationAllowance, d.Contributions, d.CoveredContributions, d.CmgEntitlement, AuditOf(d)))],
-            [.. savingsRates.Select(r => new BackupSavingsRate(r.Id, r.AccountId, r.EffectiveFrom, r.AnnualRate, AuditOf(r)))]);
+            [.. savingsRates.Select(r => new BackupSavingsRate(r.Id, r.AccountId, r.EffectiveFrom, r.AnnualRate, AuditOf(r)))],
+            [.. cardStatements.Select(s => new BackupCardStatement(s.Id, s.AccountId, s.CycleEnd, s.DebitDate, s.Amount, s.TransferId))]);
     }
 
     /// <summary>
@@ -149,6 +152,8 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
         await db.Loans.ExecuteDeleteAsync(ct);
         // Remplacés quelle que soit la version : une sauvegarde antérieure à la v13 n'en contient pas.
         await db.SavingsRates.ExecuteDeleteAsync(ct);
+        // Remplacés quelle que soit la version : une sauvegarde antérieure à la v14 n'en contient pas.
+        await db.CardStatements.ExecuteDeleteAsync(ct);
         await db.MemberShares.ExecuteDeleteAsync(ct);
         await db.SavedReports.ExecuteDeleteAsync(ct);
         // Remplacés quelle que soit la version : une sauvegarde antérieure à la v7 n'en contient pas.
@@ -180,6 +185,8 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
         await db.Payees.ExecuteDeleteAsync(ct);
         await db.Categories.Where(c => c.ParentId != null).ExecuteDeleteAsync(ct);
         await db.Categories.ExecuteDeleteAsync(ct);
+        // Les cartes à débit différé d'abord : leur compte courant ne se supprime pas tant qu'elles y sont rattachées (A10).
+        await db.Accounts.Where(a => a.DebitAccountId != null).ExecuteDeleteAsync(ct);
         await db.Accounts.ExecuteDeleteAsync(ct);
         await db.HouseholdSettings.ExecuteDeleteAsync(ct);
 
@@ -223,6 +230,9 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
                 IsEmergencyFund = a.IsEmergencyFund ?? a.Type == Domain.Accounts.AccountType.Savings,
                 // Un compte privé n'a pas de titulaire (K4).
                 HolderId = User(a.OwnerId) is null || a.Visibility == Domain.Accounts.AccountVisibility.Shared ? User(a.HolderId) : null,
+                DebitAccountId = a.DebitAccountId,
+                CardCutoffDay = a.CardCutoffDay,
+                CardDebitDay = a.CardDebitDay,
             }, a.Audit));
         }
 
@@ -485,6 +495,19 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
                 FirstPaymentDate = l.FirstPaymentDate,
                 MonthlyInsurance = l.MonthlyInsurance,
             }, l.Audit));
+        }
+
+        foreach (var cs in (document.CardStatements ?? []).OfType<BackupCardStatement>())
+        {
+            db.CardStatements.Add(new Domain.Accounts.CardStatement
+            {
+                Id = cs.Id,
+                AccountId = cs.AccountId,
+                CycleEnd = cs.CycleEnd,
+                DebitDate = cs.DebitDate,
+                Amount = cs.Amount,
+                TransferId = cs.TransferId,
+            });
         }
 
         foreach (var r in (document.SavingsRates ?? []).OfType<BackupSavingsRate>())

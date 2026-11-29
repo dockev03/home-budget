@@ -133,6 +133,30 @@ public sealed class BackupRestoreTests
         await admin.CreateAsync($"/api/accounts/{livret}/savings-rates", new { effectiveFrom = "2025-08-01", annualRate = 1.5m });
         await admin.CreateAsync($"/api/accounts/{livret}/savings-rates", new { effectiveFrom = "2027-02-01", annualRate = 1.6125m });
         await admin.CreateAsync("/api/savings-goals", new { name = "Études", targetAmount = 10000m, categoryId = epargne, startDate = "2026-01-01" });
+        // Carte à débit différé et ses relevés (A10) : un achat il y a deux mois, déjà débité.
+        var card = (await admin.CreateAsync("/api/accounts", new
+        {
+            name = "Visa différée",
+            type = "DeferredCard",
+            initialBalance = 0m,
+            initialDate = TestScenario.Iso(TestScenario.Today.AddMonths(-3)),
+            debitAccountId = checking,
+            cardCutoffDay = 31,
+            cardDebitDay = 5,
+        })).GetProperty("id").GetGuid();
+        await admin.CreateTransactionAsync(card, -42.5m, date: TestScenario.Today.AddMonths(-2));
+        // Réenregistrer la carte traite ses cycles clôturés, comme le traitement de nuit.
+        var cardVersion = (await admin.GetJsonAsync($"/api/accounts/{card}")).Version();
+        (await admin.PutAsync($"/api/accounts/{card}", new
+        {
+            name = "Visa différée",
+            type = "DeferredCard",
+            initialBalance = 0m,
+            initialDate = TestScenario.Iso(TestScenario.Today.AddMonths(-3)),
+            debitAccountId = checking,
+            cardCutoffDay = 31,
+            cardDebitDay = 5,
+        }, cardVersion)).EnsureSuccessStatusCode();
 
         // Crédit, répartition des dépenses communes et rapport enregistré (étape 12).
         var loanAccount = await admin.CreateAccountAsync("Prêt auto", -12000m, "Credit");
@@ -226,7 +250,9 @@ public sealed class BackupRestoreTests
 
         var document = JsonNode.Parse(backup)!;
         document["format"]!.GetValue<string>().ShouldBe("home-budget-backup");
-        document["formatVersion"]!.GetValue<int>().ShouldBe(13);
+        document["formatVersion"]!.GetValue<int>().ShouldBe(14);
+        document["cardStatements"]!.AsArray().Count(s => s!["amount"]!.GetValue<decimal>() == 42.5m).ShouldBe(1);
+        document["accounts"]!.AsArray().Count(a => a!["debitAccountId"] is not null && a["cardDebitDay"]!.GetValue<int>() == 5).ShouldBe(1);
         document["savingsRates"]!.AsArray().Select(r => r!["annualRate"]!.GetValue<decimal>()).Order().ShouldBe([1.5m, 1.6125m]);
         document["settings"]!["envelopeSince"]!.GetValue<string>().ShouldNotBeNull();
         document["categories"]!.AsArray().Count(c => c!["carryOverSince"] is not null).ShouldBe(1);
@@ -262,7 +288,7 @@ public sealed class BackupRestoreTests
         document["recurrences"]![0]!["businessDayShift"]!.GetValue<string>().ShouldBe("Next");
         // Correction de l'opération importée, liens, pointages et rapprochement : autant de modifications tracées.
         document["transactionChanges"]!.AsArray().Count.ShouldBeGreaterThanOrEqualTo(4);
-        document["transactions"]!.AsArray().Count.ShouldBe(6);
+        document["transactions"]!.AsArray().Count.ShouldBe(9);
         document["reconciliations"]!.AsArray().Count.ShouldBe(1);
         document["advances"]!.AsArray().Count.ShouldBe(1);
         document["transactions"]!.AsArray().Count(t => t!["reconciliationId"] is not null).ShouldBe(2);
@@ -287,8 +313,8 @@ public sealed class BackupRestoreTests
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var result = await ApiClient.ReadJsonAsync(response);
-        result.GetProperty("accounts").GetInt32().ShouldBe(5);
-        result.GetProperty("transactions").GetInt32().ShouldBe(6);
+        result.GetProperty("accounts").GetInt32().ShouldBe(6);
+        result.GetProperty("transactions").GetInt32().ShouldBe(9);
         result.GetProperty("attachments").GetInt32().ShouldBe(1);
         result.GetProperty("missingAttachmentFiles").GetInt32().ShouldBe(0);
         Comparable(await ExportAsync(admin)).ShouldBe(Comparable(backup));
@@ -537,6 +563,36 @@ public sealed class BackupRestoreTests
     }
 
     [Fact]
+    public async Task Version_13_backup_restores_without_card_statements_and_version_14_checks_them()
+    {
+        await using var factory = new HomeBudgetFactory();
+        var admin = await factory.CreateAdminClientAsync();
+        await SeedAsync(admin);
+        var node = JsonNode.Parse(await ExportAsync(admin))!.AsObject();
+        var statements = node["cardStatements"]!.AsArray();
+        var copy = statements[0]!.DeepClone().AsObject();
+        copy["id"] = Guid.NewGuid().ToString();
+        statements.Add(copy);
+        var card = node["accounts"]!.AsArray().First(a => a!["type"]!.GetValue<string>() == "DeferredCard")!;
+        card["cardCutoffDay"] = 40;
+
+        var response = await RestoreAsync(admin, node.ToJsonString());
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        body.ShouldContain("deux relevés de la même carte ont le même arrêté");
+        body.ShouldContain("jours d'arrêté et de débit invalides");
+
+        // Version 14 : la liste est attendue ; version 13 : elle n'existait pas, les relevés de l'instance sont remplacés par aucun.
+        statements.RemoveAt(statements.Count - 1);
+        card["cardCutoffDay"] = 31;
+        node.Remove("cardStatements");
+        (await RestoreAsync(admin, node.ToJsonString())).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        node["formatVersion"] = 13;
+        (await RestoreAsync(admin, node.ToJsonString())).StatusCode.ShouldBe(HttpStatusCode.OK);
+        JsonNode.Parse(await ExportAsync(admin))!["cardStatements"]!.AsArray().ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Backup_with_a_duplicate_or_invalid_childcare_declaration_is_rejected()
     {
         await using var factory = new HomeBudgetFactory();
@@ -582,7 +638,7 @@ public sealed class BackupRestoreTests
         restored["accounts"]!.AsArray().ShouldAllBe(a => a!["holderId"] == null);
         restored["memberShares"]!.AsArray().ShouldBeEmpty();
         restored["transactions"]!.AsArray().ShouldAllBe(t => t!["audit"]!["createdBy"] == null && t["audit"]!["updatedBy"] == null);
-        (await targetAdmin.GetJsonAsync("/api/accounts")).GetProperty("items").GetArrayLength().ShouldBe(5);
+        (await targetAdmin.GetJsonAsync("/api/accounts")).GetProperty("items").GetArrayLength().ShouldBe(6);
     }
 
     [Fact]
@@ -613,7 +669,7 @@ public sealed class BackupRestoreTests
         (await RestoreAsync(admin, partial.ToJsonString())).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
         // Rien n'a changé, et aucun instantané n'a été pris.
-        (await admin.GetJsonAsync("/api/accounts")).GetProperty("items").GetArrayLength().ShouldBe(6);
+        (await admin.GetJsonAsync("/api/accounts")).GetProperty("items").GetArrayLength().ShouldBe(7);
         Snapshots(factory).ShouldBeEmpty();
     }
 

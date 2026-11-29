@@ -7,6 +7,9 @@ public enum AccountType
     Investment,
     Cash,
     Credit,
+
+    /// <summary>Carte bancaire à débit différé (A10), rattachée à un compte courant qui en supporte le débit mensuel.</summary>
+    DeferredCard,
 }
 
 public enum AccountVisibility
@@ -54,4 +57,16 @@ public sealed class Account : AuditableEntity
     public bool IsArchived { get; set; }
 
     public int SortOrder { get; set; }
+
+    /// <summary>Carte à débit différé (A10) : compte courant débité chaque mois de l'encours de la carte.</summary>
+    public Guid? DebitAccountId { get; set; }
+
+    /// <summary>Carte à débit différé (A10) : jour d'arrêté du relevé (1 à 31 ; 31 = dernier jour du mois).</summary>
+    public int? CardCutoffDay { get; set; }
+
+    /// <summary>Carte à débit différé (A10) : jour du débit sur le compte courant, le premier qui suit l'arrêté.</summary>
+    public int? CardDebitDay { get; set; }
+
+    public DeferredCardCycle? CardCycle =>
+        Type == AccountType.DeferredCard && CardCutoffDay is { } cutoff && CardDebitDay is { } debit ? new DeferredCardCycle(cutoff, debit) : null;
 }

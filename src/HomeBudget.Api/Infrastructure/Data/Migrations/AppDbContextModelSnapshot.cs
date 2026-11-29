@@ -22,6 +22,12 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("CardCutoffDay")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("CardDebitDay")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Color")
                         .HasMaxLength(16)
                         .HasColumnType("TEXT");
@@ -30,6 +36,9 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("DebitAccountId")
                         .HasColumnType("TEXT");
 
                     b.Property<Guid?>("HolderId")
@@ -93,6 +102,8 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("DebitAccountId");
+
                     b.HasIndex("HolderId");
 
                     b.HasIndex("OwnerId");
@@ -140,6 +151,34 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("AccountValuations");
+                });
+
+            modelBuilder.Entity("HomeBudget.Api.Domain.Accounts.CardStatement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("CycleEnd")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("DebitDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("TransferId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId", "CycleEnd")
+                        .IsUnique();
+
+                    b.ToTable("CardStatements");
                 });
 
             modelBuilder.Entity("HomeBudget.Api.Domain.Accounts.Loan", b =>
@@ -2252,6 +2291,11 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("HomeBudget.Api.Domain.Accounts.Account", b =>
                 {
+                    b.HasOne("HomeBudget.Api.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("DebitAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("HomeBudget.Api.Domain.Users.AppUser", null)
                         .WithMany()
                         .HasForeignKey("HolderId")
@@ -2264,6 +2308,15 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                 });
 
             modelBuilder.Entity("HomeBudget.Api.Domain.Accounts.AccountValuation", b =>
+                {
+                    b.HasOne("HomeBudget.Api.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HomeBudget.Api.Domain.Accounts.CardStatement", b =>
                 {
                     b.HasOne("HomeBudget.Api.Domain.Accounts.Account", null)
                         .WithMany()

@@ -42,7 +42,10 @@ public sealed class BackupRestoreTests
             amount = 100m,
             label = "Épargne",
         });
-        await admin.CreateAsync("/api/recurrences", new
+        // Créée sans report pour que l'échéance du jour soit due quel que soit le jour d'exécution (un week-end
+        // ou un férié, « Next » la repousserait au jour ouvré suivant), puis passée en « Next » : la modification
+        // ne recalcule pas le passé, l'échéance déjà traitée est conservée.
+        var box = new
         {
             label = "Box",
             accountId = checking,
@@ -55,8 +58,11 @@ public sealed class BackupRestoreTests
             end = "Never",
             isInstallment = false,
             isSubscription = true,
-            businessDayShift = "Next",
-        });
+            businessDayShift = "None",
+        };
+        var recurrence = await admin.CreateAsync("/api/recurrences", box);
+        (await admin.PutAsync($"/api/recurrences/{recurrence.GetProperty("id").GetGuid()}", box with { businessDayShift = "Next" }, recurrence.Version()))
+            .EnsureSuccessStatusCode();
         var ofx = "<OFX><BANKTRANLIST><STMTTRN><DTPOSTED>" + TestScenario.Today.AddDays(-1).ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture)
             + "<TRNAMT>-12.34<FITID>F1<NAME>ACHAT CB BOULANGERIE</STMTTRN></BANKTRANLIST></OFX>";
         var content = Convert.ToBase64String(Encoding.ASCII.GetBytes(ofx));

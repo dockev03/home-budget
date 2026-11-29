@@ -1452,21 +1452,21 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/categories": {
+    "/api/accounts/{id}/card-statements": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Catégories (liste à plat, triée : parents puis enfants). */
+        /** Cycle en cours et relevés d'une carte à débit différé, du plus récent au plus ancien. */
         get: {
             parameters: {
-                query?: {
-                    includeArchived?: boolean;
-                };
+                query?: never;
                 header?: never;
-                path?: never;
+                path: {
+                    id: string;
+                };
                 cookie?: never;
             };
             requestBody?: never;
@@ -1477,83 +1477,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["CategoryDto"][];
-                    };
-                };
-            };
-        };
-        put?: never;
-        /** Crée une catégorie ou une sous-catégorie. */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["CategoryRequest"];
-                };
-            };
-            responses: {
-                /** @description Created */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CategoryDto"];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/categories/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Modifie une catégorie (If-Match requis). Le type et l'archivage s'appliquent aussi aux sous-catégories. */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["CategoryRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CategoryDto"];
+                        "application/json": components["schemas"]["CardStatementList"];
                     };
                 };
                 /** @description Bad Request */
@@ -1567,100 +1491,16 @@ export interface paths {
                 };
                 /** @description Not Found */
                 404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-                /** @description Conflict */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-                /** @description Precondition Failed */
-                412: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-                /** @description Precondition Required */
-                428: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-            };
-        };
-        post?: never;
-        /** Supprime une catégorie inutilisée et sans sous-catégorie (If-Match requis) ; sinon, l'archiver. */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description No Content */
-                204: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Not Found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-                /** @description Conflict */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-                /** @description Precondition Failed */
-                412: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-                /** @description Precondition Required */
-                428: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["ProblemDetails"];
-                    };
-                };
             };
         };
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2168,6 +2008,220 @@ export interface paths {
             };
         };
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catégories (liste à plat, triée : parents puis enfants). */
+        get: {
+            parameters: {
+                query?: {
+                    includeArchived?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CategoryDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Crée une catégorie ou une sous-catégorie. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CategoryRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CategoryDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Modifie une catégorie (If-Match requis). Le type et l'archivage s'appliquent aussi aux sous-catégories. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CategoryRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CategoryDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Precondition Failed */
+                412: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Precondition Required */
+                428: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Supprime une catégorie inutilisée et sans sous-catégorie (If-Match requis) ; sinon, l'archiver. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Precondition Failed */
+                412: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Precondition Required */
+                428: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -9369,6 +9423,20 @@ export interface components {
             savingsRate: null | number;
             /** Format: double */
             interestEarned: null | number;
+            /** Format: uuid */
+            debitAccountId: null | string;
+            /** Format: int32 */
+            cardCutoffDay: null | number;
+            /** Format: int32 */
+            cardDebitDay: null | number;
+            /** Format: date */
+            nextDebitDate: null | string;
+            /** Format: double */
+            nextDebitAmount: null | number;
+            /** Format: double */
+            deferredCardBalance: null | number;
+            /** Format: double */
+            availableBalance: null | number;
         };
         AccountList: {
             items: components["schemas"]["AccountDto"][];
@@ -9395,9 +9463,15 @@ export interface components {
             isEmergencyFund?: null | boolean;
             /** Format: uuid */
             holderId?: null | string;
+            /** Format: uuid */
+            debitAccountId?: null | string;
+            /** Format: int32 */
+            cardCutoffDay?: null | number;
+            /** Format: int32 */
+            cardDebitDay?: null | number;
         };
         /** @enum {unknown} */
-        AccountType: "Checking" | "Savings" | "Investment" | "Cash" | "Credit";
+        AccountType: "Checking" | "Savings" | "Investment" | "Cash" | "Credit" | "DeferredCard";
         /** @enum {unknown} */
         AccountVisibility: "Shared" | "Private";
         AdvanceDto: {
@@ -9579,6 +9653,12 @@ export interface components {
             isEmergencyFund?: null | boolean;
             /** Format: uuid */
             holderId?: null | string;
+            /** Format: uuid */
+            debitAccountId?: null | string;
+            /** Format: int32 */
+            cardCutoffDay?: null | number;
+            /** Format: int32 */
+            cardDebitDay?: null | number;
         };
         BackupAdvance: {
             /** Format: uuid */
@@ -9625,6 +9705,20 @@ export interface components {
             /** Format: double */
             value: number;
             audit: null | components["schemas"]["BackupAudit"];
+        };
+        BackupCardStatement: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            accountId: string;
+            /** Format: date */
+            cycleEnd: string;
+            /** Format: date */
+            debitDate: string;
+            /** Format: double */
+            amount: number;
+            /** Format: uuid */
+            transferId: null | string;
         };
         BackupCategory: {
             /** Format: uuid */
@@ -9730,6 +9824,7 @@ export interface components {
             attachments?: null | components["schemas"]["BackupAttachment"][];
             childcareDeclarations?: null | components["schemas"]["BackupChildcareDeclaration"][];
             savingsRates?: null | components["schemas"]["BackupSavingsRate"][];
+            cardStatements?: null | components["schemas"]["BackupCardStatement"][];
         };
         BackupImportBatch: {
             /** Format: uuid */
@@ -10283,6 +10378,39 @@ export interface components {
         };
         /** @enum {unknown} */
         CalendarEntryStatus: "Upcoming" | "Pending" | "Generated" | "Matched" | "Skipped";
+        CardCycleDto: {
+            /** Format: date */
+            cycleStart: string;
+            /** Format: date */
+            cycleEnd: string;
+            /** Format: date */
+            debitDate: string;
+            /** Format: double */
+            amount: number;
+        };
+        CardStatementDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            cycleStart: string;
+            /** Format: date */
+            cycleEnd: string;
+            /** Format: date */
+            debitDate: string;
+            /** Format: double */
+            amount: number;
+            /** Format: uuid */
+            transferId: null | string;
+            isLocked: boolean;
+        };
+        CardStatementList: {
+            /** Format: uuid */
+            accountId: string;
+            /** Format: uuid */
+            debitAccountId: string;
+            openCycle: components["schemas"]["CardCycleDto"];
+            items: components["schemas"]["CardStatementDto"][];
+        };
         CarryOverDto: {
             /** Format: uuid */
             categoryId: string;

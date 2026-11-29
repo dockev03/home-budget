@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 
 using HomeBudget.Api.Domain.Users;
 using HomeBudget.Api.Features.Account;
+using HomeBudget.Api.Features.Accounts;
 using HomeBudget.Api.Features.Attachments;
 using HomeBudget.Api.Features.Backups;
 using HomeBudget.Api.Features.Budgets;
@@ -109,6 +110,7 @@ public static class HomeBudgetServices
         services.AddSingleton<BackupService>();
         services.AddScoped<IBudgetScheduleSource, RecurrenceBudgetSource>();
         services.AddScoped<RecurrenceGenerator>();
+        services.AddScoped<DeferredCardDebits>();
         services.AddScoped<ForecastService>();
         services.AddScoped<BackupRestorer>();
         services.AddScoped<ImportService>();

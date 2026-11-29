@@ -9,6 +9,7 @@ export const accountTypes: { value: AccountType; title: string; icon: string }[]
   { value: 'Investment', title: 'Investissement', icon: 'chart-line' },
   { value: 'Cash', title: 'Espèces', icon: 'cash' },
   { value: 'Credit', title: 'Crédit', icon: 'credit-card' },
+  { value: 'DeferredCard', title: 'Carte à débit différé', icon: 'credit-card' },
 ]
 
 export const categoryKinds: { value: CategoryKind; title: string }[] = [

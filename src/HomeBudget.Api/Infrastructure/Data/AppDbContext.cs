@@ -94,6 +94,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
 
     public DbSet<SavingsRate> SavingsRates => Set<SavingsRate>();
 
+    public DbSet<CardStatement> CardStatements => Set<CardStatement>();
+
     public DbSet<MemberShare> MemberShares => Set<MemberShare>();
 
     public DbSet<SavedReport> SavedReports => Set<SavedReport>();
@@ -236,6 +238,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
             e.HasQueryFilter(r => SeesAllAccounts || Accounts.Any(a => a.Id == r.AccountId));
         });
 
+        builder.Entity<CardStatement>(e =>
+        {
+            // Les relevés d'une carte à débit différé (A10) disparaissent avec elle, et suivent sa visibilité (R8).
+            e.HasOne<Account>().WithMany().HasForeignKey(s => s.AccountId).OnDelete(DeleteBehavior.Cascade);
+            // Un cycle n'a qu'un relevé, même lors de deux traitements simultanés.
+            e.HasIndex(s => new { s.AccountId, s.CycleEnd }).IsUnique();
+            e.HasQueryFilter(s => SeesAllAccounts || Accounts.Any(a => a.Id == s.AccountId));
+        });
+
         builder.Entity<MemberShare>(e =>
         {
             ConfigureAudit(e);
@@ -288,6 +299,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
             e.Property(a => a.Icon).HasMaxLength(40);
             e.HasOne<AppUser>().WithMany().HasForeignKey(a => a.OwnerId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<AppUser>().WithMany().HasForeignKey(a => a.HolderId).OnDelete(DeleteBehavior.SetNull);
+            // Carte à débit différé (A10) : son compte courant ne se supprime pas tant qu'elle y est rattachée.
+            e.HasOne<Account>().WithMany().HasForeignKey(a => a.DebitAccountId).OnDelete(DeleteBehavior.Restrict);
+            e.Ignore(a => a.CardCycle);
             // R8 (DM5) : un compte privé n'est visible que de son propriétaire. Les filtres des opérations,
             // lignes, récurrences, échéances, rapprochements et imports s'appuient sur celui-ci.
             e.HasQueryFilter(a => SeesAllAccounts || a.Visibility == AccountVisibility.Shared || a.OwnerId == ViewerId);

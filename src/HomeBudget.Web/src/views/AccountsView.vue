@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import {
   mdiBankTransfer,
   mdiChartLine,
+  mdiCreditCardClockOutline,
   mdiLockOutline,
   mdiPencil,
   mdiPercentOutline,
@@ -11,6 +12,7 @@ import {
 } from '@mdi/js'
 import { ApiError } from '@/api/errors'
 import AccountDialog from '@/components/AccountDialog.vue'
+import CardStatementsDialog from '@/components/CardStatementsDialog.vue'
 import LoanDialog from '@/components/LoanDialog.vue'
 import SavingsInterestDialog from '@/components/SavingsInterestDialog.vue'
 import ValuationsDialog from '@/components/ValuationsDialog.vue'
@@ -18,6 +20,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useReferenceStore, type Account } from '@/stores/reference'
 import { formatAmount } from '@/utils/format'
 import { iconPath } from '@/utils/icons'
+import { availableText, nextDebitText } from '@/utils/cards'
 import { accountTypes } from '@/utils/labels'
 import { savingsSummary } from '@/utils/savings'
 
@@ -32,7 +35,11 @@ const loanDialog = ref(false)
 const loanAccount = ref<Account | null>(null)
 const savingsDialog = ref(false)
 const savingsAccount = ref<Account | null>(null)
+const cardDialog = ref(false)
+const cardAccount = ref<Account | null>(null)
 const error = ref<string | null>(null)
+
+const accountName = (id: string | null) => (id ? reference.accountById.get(id)?.name : undefined)
 
 const groups = computed(() =>
   accountTypes
@@ -58,6 +65,11 @@ function openValuations(account: Account) {
 function openLoan(account: Account) {
   loanAccount.value = account
   loanDialog.value = true
+}
+
+function openCard(account: Account) {
+  cardAccount.value = account
+  cardDialog.value = true
 }
 
 function openSavings(account: Account) {
@@ -142,6 +154,12 @@ onMounted(() => reference.load(true).catch(() => (error.value = 'Chargement impo
         <v-list-item-subtitle v-if="savingsSummary(account)" data-testid="savings-summary">
           {{ savingsSummary(account) }}
         </v-list-item-subtitle>
+        <v-list-item-subtitle v-if="availableText(account)" data-testid="available-balance">
+          {{ availableText(account) }}
+        </v-list-item-subtitle>
+        <v-list-item-subtitle v-if="nextDebitText(account)" data-testid="next-debit">
+          {{ nextDebitText(account, accountName(account.debitAccountId)) }}
+        </v-list-item-subtitle>
         <v-list-item-subtitle v-if="account.futureBalance !== account.balance">
           Avec les opérations à venir : {{ formatAmount(account.futureBalance) }}
         </v-list-item-subtitle>
@@ -174,6 +192,14 @@ onMounted(() => reference.load(true).catch(() => (error.value = 'Chargement impo
             @click.prevent.stop="openSavings(account)"
           />
           <v-btn
+            v-if="account.type === 'DeferredCard'"
+            :icon="mdiCreditCardClockOutline"
+            variant="text"
+            size="small"
+            :aria-label="`Relevés de ${account.name}`"
+            @click.prevent.stop="openCard(account)"
+          />
+          <v-btn
             v-if="auth.canWrite"
             :icon="mdiPencil"
             variant="text"
@@ -192,4 +218,5 @@ onMounted(() => reference.load(true).catch(() => (error.value = 'Chargement impo
   <ValuationsDialog v-model="valuationsDialog" :account="valued" @changed="reload" />
   <LoanDialog v-model="loanDialog" :account="loanAccount" @changed="reload" />
   <SavingsInterestDialog v-model="savingsDialog" :account="savingsAccount" @changed="reload" />
+  <CardStatementsDialog v-model="cardDialog" :account="cardAccount" />
 </template>

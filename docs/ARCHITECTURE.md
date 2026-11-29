@@ -118,9 +118,12 @@ HouseholdSettings          PeriodMode, PeriodStartDay, SafetyThreshold, Forecast
                            EmergencyFundAverageMonths   (J3), SplitMode{Equal,IncomeProRata,FixedShares}   (K4),
                            EnvelopeSince? (D7 : période d'activation du mode enveloppes, null = désactivé)
 
-Account                    Id, Name, Type{Checking,Savings,Investment,Cash,Credit}, InitialBalance, InitialDate,
+Account                    Id, Name, Type{Checking,Savings,Investment,Cash,Credit,DeferredCard}, InitialBalance, InitialDate,
                            OwnerId?, Visibility{Shared,Private}, Color, Icon, IncludeInForecast, IncludeInNetWorth,
-                           OverdraftThreshold, IsEmergencyFund (J3), HolderId? (K4, comptes partagés), IsArchived
+                           OverdraftThreshold, IsEmergencyFund (J3), HolderId? (K4, comptes partagés), IsArchived,
+                           DebitAccountId?, CardCutoffDay?, CardDebitDay? (A10, cartes à débit différé seulement)
+CardStatement              AccountId (carte), CycleEnd, DebitDate, Amount, TransferId?   (A10 ; unique par carte et
+                           arrêté ; visibilité de la carte, R8)
 AccountValuation           AccountId, Date, Value, Note   (A7 ; unique par compte et date ; visibilité du compte, R8)
 Loan                       AccountId (unique), Principal, AnnualRate (% à 4 décimales, stocké en dix-millièmes),
                            DurationMonths, FirstPaymentDate, MonthlyInsurance   (A8 ; visibilité du compte, R8)
@@ -211,6 +214,7 @@ Elle produit en sortie : une série quotidienne, le solde de fin de chaque péri
 - **Calcul** (`Domain/Recurrence`) : la k-ième échéance est calculée depuis la date de départ, puis ajustée au jour ouvré (jours fériés français calculés, y compris Pâques).
 - **Tâche `RecurrenceWorker`** : elle s'exécute au démarrage puis chaque nuit. Elle génère les échéances échues en mode automatique et place celles en mode à valider dans « À valider ».
 - **Idempotence** : elle est garantie par `RecurrenceOccurrence`, avec une contrainte d'unicité sur (récurrence, date).
+- **Cartes à débit différé** (A10, `DeferredCardCycle`, `DeferredCardStatements`, `DeferredCardDebits`) : une carte est un compte de type `DeferredCard` rattaché à un compte courant. Un cycle va du lendemain de l'arrêté précédent à l'arrêté (jour ramené au dernier jour d'un mois plus court : 31 = fin de mois) ; il est débité le premier jour de débit strictement après l'arrêté. Le lendemain de l'arrêté (au démarrage, chaque nuit avec les récurrences, et à chaque enregistrement de la carte), un `CardStatement` est créé avec un virement compte courant → carte daté du jour de débit, neutre pour le budget (R5) : les achats comptent au mois où ils sont faits. Montant = −(encours initial + mouvements de la carte jusqu'à l'arrêté, hors virements des relevés) − montants réglés par les relevés précédents ; un achat saisi en retard ajuste le virement tant qu'il n'est ni pointé, ni rapproché, ni modifié à la main, sinon il passe au relevé suivant. Un virement supprimé à la main est tenu pour réglé. Le solde de la carte est l'opposé de l'encours non débité ; le compte courant affiche son solde réel et son **solde disponible** (réel + soldes de ses cartes). Une carte est incluse par défaut dans la prévision : la prévision, le seuil d'alerte (F3) et le reste à vivre (R4) portent alors sur le solde disponible, borne basse du solde bancaire. `GET /api/accounts/{id}/card-statements` donne le cycle en cours et les relevés ; la liste des comptes donne le prochain débit de chaque carte. Pas de report au jour ouvré du débit. Sauvegarde : format 14.
 
 ### 6.3 Règles apprises (I2–I4)
 
@@ -266,7 +270,7 @@ Il n'y a pas d'éditeur de règles. L'appli apprend des corrections :
 - **Tâche `BackupWorker`**, chaque nuit :
   1. un instantané cohérent de la base avec `VACUUM INTO '/data/backups/homebudget-AAAAMMJJ.db'` ;
   2. une rotation selon `BACKUP_KEEP_DAILY`, `_WEEKLY` et `_MONTHLY`.
-- **Pièces jointes** : elles ne sont jamais modifiées (nommées par empreinte), donc le dossier `attachments/` peut être copié tel quel. La sauvegarde JSON (format 13) en contient la liste ; les fichiers sont exportés à part dans une archive ZIP (`GET /api/backups/attachments`), réimportable (`POST`), qui n'ajoute que les fichiers manquants dont l'empreinte correspond au nom.
+- **Pièces jointes** : elles ne sont jamais modifiées (nommées par empreinte), donc le dossier `attachments/` peut être copié tel quel. La sauvegarde JSON (format 14) en contient la liste ; les fichiers sont exportés à part dans une archive ZIP (`GET /api/backups/attachments`), réimportable (`POST`), qui n'ajoute que les fichiers manquants dont l'empreinte correspond au nom.
 - **Recommandation** : synchroniser `/data/backups` et `/data/attachments` vers un NAS ou un stockage hors de la machine (en dehors de l'appli).
 - **Export et restauration JSON** depuis l'interface (administrateurs), avec un audit et une confirmation.
 

@@ -15,7 +15,10 @@ namespace HomeBudget.Api.Features.Accounts;
 
 using Account = HomeBudget.Api.Domain.Accounts.Account;
 
-/// <summary>Comptes du foyer (A1, A2, A3, A6), épargne de précaution (J3) et titulaire pour la répartition (K4).</summary>
+/// <summary>
+/// Comptes du foyer (A1, A2, A3, A6), épargne de précaution (J3), titulaire pour la répartition (K4) et cartes à débit
+/// différé (A10).
+/// </summary>
 public static class AccountEndpoints
 {
     public static IEndpointRouteBuilder MapAccountEndpoints(this IEndpointRouteBuilder app)
@@ -52,12 +55,24 @@ public static class AccountEndpoints
         int? SortOrder,
         bool? IsPrivate = null,
         bool? IsEmergencyFund = null,
-        Guid? HolderId = null);
+        Guid? HolderId = null,
+        Guid? DebitAccountId = null,
+        [property: Range(DeferredCardCycle.MinDay, DeferredCardCycle.MaxDay)] int? CardCutoffDay = null,
+        [property: Range(DeferredCardCycle.MinDay, DeferredCardCycle.MaxDay)] int? CardDebitDay = null);
 
     /// <param name="HolderId">Titulaire d'un compte partagé (K4) ; null pour un compte joint ou privé.</param>
     /// <param name="RemainingPrincipal">Capital restant dû aujourd'hui d'un compte de crédit dont les conditions sont saisies (A8).</param>
     /// <param name="SavingsRate">Taux du jour d'un compte d'épargne qui a au moins un taux saisi (A9).</param>
     /// <param name="InterestEarned">Intérêts acquis depuis le 1er janvier par ce compte d'épargne, à titre indicatif (A9).</param>
+    /// <param name="DebitAccountId">Carte à débit différé (A10) : compte courant débité chaque mois.</param>
+    /// <param name="CardCutoffDay">Carte à débit différé : jour d'arrêté (31 = fin de mois).</param>
+    /// <param name="CardDebitDay">Carte à débit différé : jour du débit, le premier qui suit l'arrêté.</param>
+    /// <param name="NextDebitDate">Carte à débit différé : date du prochain débit sur le compte courant.</param>
+    /// <param name="NextDebitAmount">Carte à débit différé : montant du prochain débit, à ce jour.</param>
+    /// <param name="DeferredCardBalance">
+    /// Compte courant auquel des cartes à débit différé sont rattachées : leur encours à ce jour (négatif), pas encore débité.
+    /// </param>
+    /// <param name="AvailableBalance">Même compte : solde réel diminué de l'encours de ses cartes (solde disponible).</param>
     public sealed record AccountDto(
         Guid Id,
         string Name,
@@ -80,7 +95,14 @@ public static class AccountEndpoints
         Guid? HolderId,
         decimal? RemainingPrincipal,
         decimal? SavingsRate,
-        decimal? InterestEarned);
+        decimal? InterestEarned,
+        Guid? DebitAccountId,
+        int? CardCutoffDay,
+        int? CardDebitDay,
+        DateOnly? NextDebitDate,
+        decimal? NextDebitAmount,
+        decimal? DeferredCardBalance,
+        decimal? AvailableBalance);
 
     public sealed record AccountList(IReadOnlyList<AccountDto> Items, decimal NetWorth);
 
@@ -93,7 +115,8 @@ public static class AccountEndpoints
         var balances = await Balances.ComputeAsync(db, clock, accounts);
         var loans = await LoanEndpoints.RemainingPrincipalsAsync(db, clock, accounts.Select(a => a.Id));
         var savings = await SavingsInterestEndpoints.SummariesAsync(db, clock, accounts);
-        var items = accounts.Select(a => ToDto(a, balances, loans, savings)).ToList();
+        var cards = await CardsAsync(db, clock, accounts);
+        var items = accounts.Select(a => ToDto(a, balances, loans, savings, cards)).ToList();
         var netWorth = items.Where(a => a.IncludeInNetWorth && !a.IsArchived).Sum(a => a.Balance);
         return TypedResults.Ok(new AccountList(items, netWorth));
     }
@@ -109,7 +132,7 @@ public static class AccountEndpoints
     }
 
     private static async Task<Results<Created<AccountDto>, ValidationProblem>> CreateAsync(
-        AccountRequest request, AppDbContext db, TimeProvider clock)
+        AccountRequest request, AppDbContext db, TimeProvider clock, DeferredCardDebits debits)
     {
         if (await ValidateAsync(request, db, null) is { } problem)
         {
@@ -117,7 +140,9 @@ public static class AccountEndpoints
         }
         var account = new Account { Name = request.Name.Trim() };
         Apply(account, request);
-        account.IncludeInForecast = request.IncludeInForecast ?? request.Type == AccountType.Checking;
+        // Une carte à débit différé entre dans la prévision avec son compte courant : la prévision porte alors sur le
+        // solde disponible (A10).
+        account.IncludeInForecast = request.IncludeInForecast ?? request.Type is AccountType.Checking or AccountType.DeferredCard;
         account.IsEmergencyFund = request.IsEmergencyFund ?? request.Type == AccountType.Savings;
         account.SortOrder = request.SortOrder ?? (await db.Accounts.MaxAsync(a => (int?)a.SortOrder) ?? -1) + 1;
         if (request.IsPrivate == true)
@@ -128,11 +153,13 @@ public static class AccountEndpoints
         ApplyHolder(account, request);
         db.Accounts.Add(account);
         await db.SaveChangesAsync();
+        await debits.RunAsync(account.Id);
         return TypedResults.Created($"/api/accounts/{account.Id}", await ToDtoAsync(account, db, clock));
     }
 
     private static async Task<IResult> UpdateAsync(
-        Guid id, AccountRequest request, HttpRequest http, AppDbContext db, TimeProvider clock, ClaimsPrincipal principal, AuditTrail audit)
+        Guid id, AccountRequest request, HttpRequest http, AppDbContext db, TimeProvider clock, ClaimsPrincipal principal, AuditTrail audit,
+        DeferredCardDebits debits)
     {
         var account = await db.Accounts.FirstOrDefaultAsync(a => a.Id == id);
         if (account is null)
@@ -172,6 +199,7 @@ public static class AccountEndpoints
         {
             return Concurrency.Conflict();
         }
+        await debits.RunAsync(account.Id);
         return TypedResults.Ok(await ToDtoAsync(account, db, clock));
     }
 
@@ -200,6 +228,13 @@ public static class AccountEndpoints
                 title: "Ce compte a des récurrences.",
                 detail: "Supprimez d'abord ses récurrences, ou archivez le compte.");
         }
+        if (await db.Accounts.IgnoreQueryFilters().AnyAsync(a => a.DebitAccountId == id))
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "Des cartes à débit différé sont rattachées à ce compte.",
+                detail: "Rattachez-les d'abord à un autre compte, ou archivez le compte.");
+        }
         if (await db.SavingsGoals.IgnoreQueryFilters().AnyAsync(g => g.AccountId == id))
         {
             return TypedResults.Problem(
@@ -221,6 +256,10 @@ public static class AccountEndpoints
         account.IncludeInNetWorth = request.IncludeInNetWorth ?? account.IncludeInNetWorth;
         account.OverdraftThreshold = request.OverdraftThreshold ?? account.OverdraftThreshold;
         account.IsArchived = request.IsArchived ?? account.IsArchived;
+        var isCard = request.Type == AccountType.DeferredCard;
+        account.DebitAccountId = isCard ? request.DebitAccountId : null;
+        account.CardCutoffDay = isCard ? request.CardCutoffDay : null;
+        account.CardDebitDay = isCard ? request.CardDebitDay : null;
     }
 
     /// <summary>Un compte privé n'a pas de titulaire : il est déjà à son propriétaire, et hors de la répartition (K4, R8).</summary>
@@ -255,6 +294,20 @@ public static class AccountEndpoints
         {
             errors["type"] = ["Ce compte a des taux de rémunération : supprimez-les avant de changer son type."];
         }
+        if (request.Type == AccountType.DeferredCard)
+        {
+            await ValidateCardAsync(request, db, existing, errors);
+        }
+        if (existing is not null && existing.Type == AccountType.DeferredCard && request.Type != AccountType.DeferredCard
+            && await db.CardStatements.AnyAsync(s => s.AccountId == existing.Id))
+        {
+            errors["type"] = ["Cette carte a des relevés : supprimez leurs débits ou archivez-la plutôt que de changer son type."];
+        }
+        if (existing is not null && existing.Type == AccountType.Checking && request.Type != AccountType.Checking
+            && await db.Accounts.IgnoreQueryFilters().AnyAsync(a => a.DebitAccountId == existing.Id))
+        {
+            errors["type"] = ["Des cartes à débit différé sont rattachées à ce compte courant."];
+        }
         if (request.HolderId is { } holderId && holderId != existing?.HolderId && !await db.Users.AnyAsync(u => u.Id == holderId && u.IsActive))
         {
             errors["holderId"] = ["Titulaire inconnu ou désactivé."];
@@ -267,21 +320,63 @@ public static class AccountEndpoints
         return errors.Count == 0 ? null : TypedResults.ValidationProblem(errors);
     }
 
+    /// <summary>Carte à débit différé (A10) : compte courant de type courant, visible, distinct, et jours valides.</summary>
+    private static async Task ValidateCardAsync(AccountRequest request, AppDbContext db, Account? existing, Dictionary<string, string[]> errors)
+    {
+        if (request.DebitAccountId is not { } debitAccountId)
+        {
+            errors["debitAccountId"] = ["Choisissez le compte courant débité chaque mois."];
+        }
+        else if (debitAccountId == existing?.Id
+            || !await db.Accounts.AnyAsync(a => a.Id == debitAccountId && a.Type == AccountType.Checking))
+        {
+            errors["debitAccountId"] = ["Le compte débité doit être un compte courant."];
+        }
+        if (request.CardCutoffDay is null)
+        {
+            errors["cardCutoffDay"] = ["Indiquez le jour d'arrêté du relevé de la carte."];
+        }
+        if (request.CardDebitDay is null)
+        {
+            errors["cardDebitDay"] = ["Indiquez le jour du débit sur le compte courant."];
+        }
+    }
+
+    /// <summary>Prochain débit des cartes, et encours des cartes de chaque compte courant (A10).</summary>
+    private sealed record CardSummaries(
+        IReadOnlyDictionary<Guid, CardStatementEndpoints.NextDebit> NextDebits, IReadOnlyDictionary<Guid, decimal> PendingByDebitAccount);
+
+    private static async Task<CardSummaries> CardsAsync(AppDbContext db, TimeProvider clock, IReadOnlyCollection<Account> accounts)
+    {
+        var ids = accounts.Select(a => a.Id).ToList();
+        var cards = await db.Accounts.AsNoTracking()
+            .Where(a => a.Type == AccountType.DeferredCard && a.DebitAccountId != null && ids.Contains(a.DebitAccountId.Value))
+            .ToListAsync();
+        var balances = await Balances.ComputeAsync(db, clock, cards);
+        var pending = cards.GroupBy(c => c.DebitAccountId!.Value)
+            .ToDictionary(g => g.Key, g => g.Sum(c => balances.GetValueOrDefault(c.Id).Current));
+        return new CardSummaries(await CardStatementEndpoints.NextDebitsAsync(db, clock, accounts), pending);
+    }
+
     private static async Task<AccountDto> ToDtoAsync(Account account, AppDbContext db, TimeProvider clock) =>
         ToDto(
             account,
             await Balances.ComputeAsync(db, clock, [account]),
             await LoanEndpoints.RemainingPrincipalsAsync(db, clock, [account.Id]),
-            await SavingsInterestEndpoints.SummariesAsync(db, clock, [account]));
+            await SavingsInterestEndpoints.SummariesAsync(db, clock, [account]),
+            await CardsAsync(db, clock, [account]));
 
     private static AccountDto ToDto(
         Account a,
         IReadOnlyDictionary<Guid, Balances.AccountBalance> balances,
         IReadOnlyDictionary<Guid, decimal> loans,
-        IReadOnlyDictionary<Guid, (decimal Rate, decimal Earned)> savings)
+        IReadOnlyDictionary<Guid, (decimal Rate, decimal Earned)> savings,
+        CardSummaries cards)
     {
         var balance = balances.GetValueOrDefault(a.Id);
         var hasSavings = savings.TryGetValue(a.Id, out var saving);
+        var hasNextDebit = cards.NextDebits.TryGetValue(a.Id, out var nextDebit);
+        var hasCards = cards.PendingByDebitAccount.TryGetValue(a.Id, out var pending);
         return new AccountDto(
             a.Id, a.Name, a.Type, a.InitialBalance, a.InitialDate, a.Color, a.Icon, a.IncludeInForecast,
             a.IncludeInNetWorth, a.OverdraftThreshold, a.IsArchived, a.SortOrder,
@@ -289,6 +384,13 @@ public static class AccountEndpoints
             a.Visibility == AccountVisibility.Private, a.OwnerId, a.IsEmergencyFund, a.HolderId,
             loans.TryGetValue(a.Id, out var remaining) ? remaining : null,
             hasSavings ? saving.Rate : null,
-            hasSavings ? saving.Earned : null);
+            hasSavings ? saving.Earned : null,
+            a.DebitAccountId,
+            a.CardCutoffDay,
+            a.CardDebitDay,
+            hasNextDebit ? nextDebit.Date : null,
+            hasNextDebit ? nextDebit.Amount : null,
+            hasCards ? pending : null,
+            hasCards ? balance.Current + pending : null);
     }
 }

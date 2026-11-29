@@ -4,6 +4,7 @@ import { api } from '@/api/client'
 import { ifMatch } from '@/api/concurrency'
 import { ApiError, unwrap } from '@/api/errors'
 import { useReferenceStore, type Account } from '@/stores/reference'
+import { cardDays } from '@/utils/cards'
 import { accountTypes, type AccountType } from '@/utils/labels'
 import { parseAmount, todayIso } from '@/utils/format'
 import { required } from '@/utils/rules'
@@ -20,6 +21,14 @@ const holders = computed(() => [
   ...[...reference.userNames].map(([value, title]) => ({ value: value as string | null, title })),
 ])
 
+// Carte à débit différé (A10) : le compte courant qui en supporte le débit mensuel.
+const checkingAccounts = computed(() =>
+  reference.activeAccounts
+    .filter((a) => a.type === 'Checking' && a.id !== props.account?.id)
+    .map((a) => ({ value: a.id, title: a.name })),
+)
+const isCard = computed(() => form.value.type === 'DeferredCard')
+
 const form = ref({
   name: '',
   type: 'Checking' as AccountType,
@@ -34,6 +43,9 @@ const form = ref({
   isPrivate: false,
   isEmergencyFund: false,
   holderId: null as string | null,
+  debitAccountId: null as string | null,
+  cardCutoffDay: 31 as number | null,
+  cardDebitDay: 5 as number | null,
 })
 const valid = ref(false)
 const saving = ref(false)
@@ -60,6 +72,9 @@ watch(visible, (open) => {
         isPrivate: a.isPrivate,
         isEmergencyFund: a.isEmergencyFund,
         holderId: a.holderId,
+        debitAccountId: a.debitAccountId,
+        cardCutoffDay: a.cardCutoffDay ?? 31,
+        cardDebitDay: a.cardDebitDay ?? 5,
       }
     : {
         name: '',
@@ -75,17 +90,24 @@ watch(visible, (open) => {
         isPrivate: false,
         isEmergencyFund: false,
         holderId: null,
+        debitAccountId: null,
+        cardCutoffDay: 31,
+        cardDebitDay: 5,
       }
 })
 
-// Par défaut, seuls les comptes courants entrent dans la prévision, et seuls les comptes d'épargne
-// dans l'épargne de précaution.
+// Par défaut, seuls les comptes courants (et leurs cartes à débit différé, pour prévoir sur le solde disponible)
+// entrent dans la prévision, et seuls les comptes d'épargne dans l'épargne de précaution.
 watch(
   () => form.value.type,
   (type) => {
+    if (type === 'DeferredCard' && form.value.debitAccountId == null) {
+      form.value.debitAccountId = checkingAccounts.value[0]?.value ?? null
+    }
     if (props.account) return
-    form.value.includeInForecast = type === 'Checking'
+    form.value.includeInForecast = type === 'Checking' || type === 'DeferredCard'
     form.value.isEmergencyFund = type === 'Savings'
+    if (type === 'DeferredCard') form.value.icon = 'credit-card'
   },
 )
 
@@ -109,6 +131,9 @@ async function save() {
     isPrivate: f.isPrivate,
     isEmergencyFund: f.isEmergencyFund,
     holderId: f.isPrivate ? null : f.holderId,
+    debitAccountId: isCard.value ? f.debitAccountId : null,
+    cardCutoffDay: isCard.value ? f.cardCutoffDay : null,
+    cardDebitDay: isCard.value ? f.cardDebitDay : null,
   }
   try {
     if (props.account) {
@@ -140,13 +165,47 @@ async function save() {
         <v-form v-model="valid" @submit.prevent="save">
           <v-text-field v-model="form.name" label="Nom" :rules="[required]" maxlength="100" v-autofocus />
           <v-select v-model="form.type" :items="accountTypes" label="Type" />
+          <template v-if="isCard">
+            <v-select
+              v-model="form.debitAccountId"
+              :items="checkingAccounts"
+              label="Compte débité"
+              :rules="[required]"
+              hint="Compte courant sur lequel l'encours de la carte est débité chaque mois."
+              persistent-hint
+              no-data-text="Créez d'abord un compte courant."
+              class="mb-2"
+            />
+            <v-row dense>
+              <v-col cols="12" sm="6">
+                <v-select
+                  v-model="form.cardCutoffDay"
+                  :items="cardDays"
+                  label="Arrêté du relevé"
+                  hint="Dernier jour des achats du cycle."
+                  persistent-hint
+                />
+              </v-col>
+              <v-col cols="12" sm="6">
+                <v-select
+                  v-model="form.cardDebitDay"
+                  :items="cardDays"
+                  label="Jour du débit"
+                  hint="Premier jour de débit qui suit l'arrêté."
+                  persistent-hint
+                />
+              </v-col>
+            </v-row>
+          </template>
           <v-row dense>
             <v-col cols="12" sm="6">
               <v-text-field
                 v-model="form.initialBalance"
-                label="Solde initial"
+                :label="isCard ? 'Encours non débité' : 'Solde initial'"
                 suffix="€"
                 inputmode="decimal"
+                :hint="isCard ? 'Achats non encore débités, en négatif.' : undefined"
+                :persistent-hint="isCard"
                 :rules="[amountRule]"
               />
             </v-col>

@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace HomeBudget.Api.Infrastructure.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261130213936_RecurrenceBudgetMonth")]
+    [Migration("20261130221612_RecurrenceBudgetMonth")]
     partial class RecurrenceBudgetMonth
     {
         /// <inheritdoc />
@@ -1984,6 +1984,8 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                     b.HasIndex("PayeeId");
 
                     b.HasIndex("ReconciliationId");
+
+                    b.HasIndex("ReferenceMonth");
 
                     b.HasIndex("ReimbursesId");
 

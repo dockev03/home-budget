@@ -66,8 +66,9 @@ public sealed class ForecastService(AppDbContext db, TimeProvider clock, IBudget
         var scheduled = await ScheduledAsync(calculator, periods, accountIds, ct);
 
         // Reçu ou payé d'avance pour une période suivante (R9) : dans le solde, mais pas dans le reste à vivre.
+        var laterMonth = calculator.FirstReferenceMonthFrom(period.End.AddDays(1));
         var reserved = await db.BudgetLines(calculator)
-            .Where(x => accountIds.Contains(x.AccountId) && x.Date <= today && x.BudgetDate > period.End)
+            .Where(x => x.ReferenceMonth != null && x.ReferenceMonth >= laterMonth && accountIds.Contains(x.AccountId) && x.Date <= today)
             .SumAsync(x => x.Amount, ct);
 
         var categories = await db.Categories.AsNoTracking().ToListAsync(ct);

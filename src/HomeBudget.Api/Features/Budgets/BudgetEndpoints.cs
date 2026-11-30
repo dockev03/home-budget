@@ -214,7 +214,8 @@ public static class BudgetEndpoints
         AppDbContext db, Domain.Periods.PeriodCalculator calculator, DateOnly from, DateOnly to, CancellationToken ct)
     {
         var sums = await db.BudgetLines(calculator)
-            .Where(x => x.BudgetDate >= from && x.BudgetDate <= to && !(x.CategoryId == null && x.IsTransfer))
+            .InBudgetRange(calculator, from, to)
+            .Where(x => !(x.CategoryId == null && x.IsTransfer))
             .GroupBy(x => x.CategoryId)
             .Select(g => new { CategoryId = g.Key, Sum = g.Sum(x => x.Amount) })
             .ToListAsync(ct);

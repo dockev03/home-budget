@@ -109,6 +109,32 @@ public sealed class PeriodCalculator
     public int AnchorDays => _startDay - 1;
 
     /// <summary>
+    /// Premier mois budgétaire (1er du mois) dont la date budgétaire tombe le <paramref name="from"/> ou après.
+    /// Avec <see cref="LastReferenceMonthUntil"/>, il traduit un intervalle de dates budgétaires en intervalle de
+    /// mois budgétaires, que l'index de la colonne peut servir (la date budgétaire calculée ne le peut pas).
+    /// </summary>
+    public DateOnly FirstReferenceMonthFrom(DateOnly from)
+    {
+        var month = new DateOnly(from.Year, from.Month, 1).AddMonths(-2);
+        while (BudgetDate(default, month) < from)
+        {
+            month = month.AddMonths(1);
+        }
+        return month;
+    }
+
+    /// <summary>Dernier mois budgétaire (1er du mois) dont la date budgétaire tombe le <paramref name="to"/> ou avant.</summary>
+    public DateOnly LastReferenceMonthUntil(DateOnly to)
+    {
+        var month = new DateOnly(to.Year, to.Month, 1).AddMonths(2);
+        while (BudgetDate(default, month) > to)
+        {
+            month = month.AddMonths(-1);
+        }
+        return month;
+    }
+
+    /// <summary>
     /// Mois budgétaire ramené au 1er du mois ; null s'il est absent, ou s'il est à la fois le mois de la date et celui
     /// de sa période (il ne change alors rien).
     /// </summary>

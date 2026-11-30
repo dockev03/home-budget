@@ -143,4 +143,18 @@ public sealed class PeriodCalculatorTests
         fixedDay.Shift(december, -1).Key.ShouldBe("2026-11");
         fixedDay.Shift(december, 0).ShouldBe(december);
     }
+
+    [Theory]
+    [InlineData("Calendar", 1, "2026-12-01", "2026-12-31", "2026-12-01", "2026-12-01")]
+    [InlineData("Calendar", 1, "2026-11-15", "2027-01-10", "2026-12-01", "2027-01-01")]
+    [InlineData("FixedDay", 25, "2026-11-25", "2026-12-24", "2026-12-01", "2026-12-01")]
+    [InlineData("FixedDay", 5, "2026-12-05", "2027-01-04", "2026-12-01", "2026-12-01")]
+    public void Budget_date_range_becomes_a_range_of_budget_months(
+        string mode, int startDay, string from, string to, string first, string last)
+    {
+        var calculator = new PeriodCalculator(Enum.Parse<PeriodMode>(mode), startDay);
+
+        calculator.FirstReferenceMonthFrom(DateOnly.Parse(from)).ShouldBe(DateOnly.Parse(first));
+        calculator.LastReferenceMonthUntil(DateOnly.Parse(to)).ShouldBe(DateOnly.Parse(last));
+    }
 }

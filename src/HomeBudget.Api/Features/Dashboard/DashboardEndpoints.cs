@@ -183,8 +183,9 @@ public static class DashboardEndpoints
     private static async Task<List<PayeeAmountDto>> TopPayeesAsync(AppDbContext db, PeriodCalculator calculator, Period period, CancellationToken ct)
     {
         var rows = await db.BudgetLines(calculator)
-            .Join(db.Categories, x => x.CategoryId, c => (Guid?)c.Id, (x, c) => new { x.Amount, Id = x.TransactionId, Date = x.BudgetDate, x.PayeeId, c.Kind })
-            .Where(x => x.PayeeId != null && x.Date >= period.Start && x.Date <= period.End
+            .InBudgetRange(calculator, period.Start, period.End)
+            .Join(db.Categories, x => x.CategoryId, c => (Guid?)c.Id, (x, c) => new { x.Amount, Id = x.TransactionId, x.PayeeId, c.Kind })
+            .Where(x => x.PayeeId != null
                 && (x.Kind == CategoryKind.Fixed || x.Kind == CategoryKind.Variable))
             .Select(x => new { PayeeId = x.PayeeId!.Value, x.Amount, x.Id })
             .ToListAsync(ct);
@@ -255,8 +256,8 @@ public static class DashboardEndpoints
         // Les lignes sans catégorie (dont les virements entre comptes, R5) ne sont ni revenu, ni dépense, ni épargne.
         // Chaque opération compte à sa date budgétaire (R9).
         var sums = await db.BudgetLines(calculator)
+            .InBudgetRange(calculator, first, end)
             .Join(db.Categories, x => x.CategoryId, c => (Guid?)c.Id, (x, c) => new { x.Amount, Date = x.BudgetDate, c.Kind })
-            .Where(x => x.Date >= first && x.Date <= end)
             .GroupBy(x => new { x.Date.AddDays(-shift).Year, x.Date.AddDays(-shift).Month, x.Kind })
             .Select(g => new { g.Key.Year, g.Key.Month, g.Key.Kind, Sum = g.Sum(x => x.Amount) })
             .ToListAsync(ct);

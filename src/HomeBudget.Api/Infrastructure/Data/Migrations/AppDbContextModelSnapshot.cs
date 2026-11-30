@@ -1982,6 +1982,8 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
 
                     b.HasIndex("ReconciliationId");
 
+                    b.HasIndex("ReferenceMonth");
+
                     b.HasIndex("ReimbursesId");
 
                     b.HasIndex("TransferId");

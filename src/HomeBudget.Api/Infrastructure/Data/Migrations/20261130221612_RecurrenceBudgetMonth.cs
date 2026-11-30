@@ -16,11 +16,20 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                 type: "INTEGER",
                 nullable: false,
                 defaultValue: 0);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Transactions_ReferenceMonth",
+                table: "Transactions",
+                column: "ReferenceMonth");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropIndex(
+                name: "IX_Transactions_ReferenceMonth",
+                table: "Transactions");
+
             migrationBuilder.DropColumn(
                 name: "BudgetMonthOffset",
                 table: "Recurrences");

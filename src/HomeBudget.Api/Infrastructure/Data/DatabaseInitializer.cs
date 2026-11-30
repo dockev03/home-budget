@@ -1,6 +1,7 @@
 using HomeBudget.Api.Domain.Categories;
 using HomeBudget.Api.Domain.Settings;
 using HomeBudget.Api.Domain.Users;
+using HomeBudget.Api.Infrastructure.Backups;
 
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -9,14 +10,23 @@ namespace HomeBudget.Api.Infrastructure.Data;
 
 public static class DatabaseInitializer
 {
+    /// <summary>Préfixe des instantanés faits avant d'appliquer des migrations : ils échappent à la rotation.</summary>
+    public const string PreMigrationLabel = "avant-migration";
+
     /// <summary>
     /// Applique les migrations, active le mode WAL et crée les données de référence (rôles, paramètres, catégories par défaut).
+    /// Une base existante est d'abord copiée (<see cref="PreMigrationLabel"/>) si des migrations sont en attente : en cas
+    /// d'échec de la copie, rien n'est migré et l'application ne démarre pas.
     /// </summary>
     public static async Task InitializeAsync(IServiceProvider services, CancellationToken ct = default)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
+        if ((await db.Database.GetAppliedMigrationsAsync(ct)).Any() && (await db.Database.GetPendingMigrationsAsync(ct)).Any())
+        {
+            await services.GetRequiredService<BackupService>().SnapshotAsync(PreMigrationLabel, ct);
+        }
         await db.Database.MigrateAsync(ct);
         await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;", ct);
 

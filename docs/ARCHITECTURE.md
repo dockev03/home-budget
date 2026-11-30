@@ -285,6 +285,7 @@ Il n'y a pas d'éditeur de règles. L'appli apprend des corrections :
 - **Pièces jointes** : elles ne sont jamais modifiées (nommées par empreinte), donc le dossier `attachments/` peut être copié tel quel. La sauvegarde JSON (format 14) en contient la liste ; les fichiers sont exportés à part dans une archive ZIP (`GET /api/backups/attachments`), réimportable (`POST`), qui n'ajoute que les fichiers manquants dont l'empreinte correspond au nom.
 - **Recommandation** : synchroniser `/data/backups` et `/data/attachments` vers un NAS ou un stockage hors de la machine (en dehors de l'appli).
 - **Export et restauration JSON** depuis l'interface (administrateurs), avec un audit et une confirmation.
+- **Avant une migration** : au démarrage, si la base existe et que des migrations sont en attente, un instantané `avant-migration-AAAAMMJJ-HHmmss.db` est fait dans `/data/backups` avant de les appliquer. Si l'instantané échoue (disque plein, droits), rien n'est migré et l'application ne démarre pas. Comme `avant-restauration-…`, ces fichiers échappent à la rotation : les supprimer à la main une fois la nouvelle version validée.
 
 ### 6.7 Notifications (M1, M2)
 

@@ -202,6 +202,7 @@ public static class BackupValidator
             Amount(where, a.InitialBalance, errors);
             Amount(where, a.OverdraftThreshold, errors);
             DeferredCard(where, a, accounts, errors);
+            BankFields(where, a, errors);
             Audit(where, a.Audit, errors);
         }
 
@@ -607,7 +608,12 @@ public static class BackupValidator
         foreach (var a in (document.Attachments ?? []).OfType<BackupAttachment>())
         {
             var where = $"Pièce jointe {a.Id}";
-            Reference(where, "opération", a.TransactionId, transactionIds, errors);
+            if ((a.TransactionId is null) == (a.AccountId is null))
+            {
+                errors.Add($"{where} : rattachée à une opération ou à un compte, et à un seul.");
+            }
+            OptionalReference(where, "opération", a.TransactionId, transactionIds, errors);
+            OptionalReference(where, "compte", a.AccountId, accountIds, errors);
             Text(where, "nom", a.FileName, Domain.Attachments.Attachment.MaxFileNameLength, required: true, errors);
             if (a.ContentType is not (Attachments.FileSignature.Jpeg or Attachments.FileSignature.Png or Attachments.FileSignature.WebP
                 or Attachments.FileSignature.Heic or Attachments.FileSignature.Pdf))
@@ -619,6 +625,23 @@ public static class BackupValidator
                 errors.Add($"{where} : empreinte ou taille invalide.");
             }
             Audit(where, a.Audit, errors);
+        }
+
+        if (document.FormatVersion >= BackupDocument.BankDetailsVersion && (document.AccountLogos is null || document.AccountLogos.Contains(null)))
+        {
+            errors.Add("Fichier incomplet : la liste des logos des comptes est attendue.");
+        }
+        UniqueIds("logo de compte", (document.AccountLogos ?? []).OfType<BackupAccountLogo>().Select(l => l.AccountId), errors);
+        foreach (var l in (document.AccountLogos ?? []).OfType<BackupAccountLogo>())
+        {
+            var where = $"Logo du compte {l.AccountId}";
+            Reference(where, "compte", l.AccountId, accountIds, errors);
+            if (l.Content is not { Length: > 0 and <= Domain.Accounts.AccountLogo.MaxSize } content
+                || l.ContentType is not (Attachments.FileSignature.Jpeg or Attachments.FileSignature.Png or Attachments.FileSignature.WebP)
+                || Attachments.FileSignature.Detect(content.AsSpan(0, Math.Min(content.Length, Attachments.FileSignature.HeaderLength))) != l.ContentType)
+            {
+                errors.Add($"{where} : image invalide (JPEG, PNG ou WebP, {Domain.Accounts.AccountLogo.MaxSize / 1024} Kio au plus).");
+            }
         }
 
         if (document.FormatVersion >= BackupDocument.DeclarationsVersion
@@ -781,6 +804,22 @@ public static class BackupValidator
             }
         }
         return set;
+    }
+
+    /// <summary>Coordonnées bancaires d'un compte (A11) : longueurs, IBAN et BIC normalisés et valides.</summary>
+    private static void BankFields(string where, BackupAccount a, Errors errors)
+    {
+        Text(where, "banque", a.BankName, Domain.Accounts.BankDetails.MaxBankNameLength, required: false, errors);
+        Text(where, "titulaire", a.BankHolderName, Domain.Accounts.BankDetails.MaxHolderNameLength, required: false, errors);
+        Text(where, "adresse de la banque", a.BankAddress, Domain.Accounts.BankDetails.MaxAddressLength, required: false, errors);
+        if (a.Iban is { } iban && (iban != Domain.Accounts.BankDetails.Normalize(iban) || Domain.Accounts.BankDetails.IbanError(iban) is not null))
+        {
+            errors.Add($"{where} : IBAN invalide.");
+        }
+        if (a.Bic is { } bic && (bic != Domain.Accounts.BankDetails.Normalize(bic) || Domain.Accounts.BankDetails.BicError(bic) is not null))
+        {
+            errors.Add($"{where} : BIC invalide.");
+        }
     }
 
     private static void Reference(string where, string label, Guid id, HashSet<Guid> known, Errors errors)

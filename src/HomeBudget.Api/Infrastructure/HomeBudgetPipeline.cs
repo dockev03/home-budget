@@ -81,6 +81,7 @@ public static class HomeBudgetPipeline
         app.MapAuthEndpoints();
         app.MapTwoFactorEndpoints();
         app.MapAccountEndpoints();
+        app.MapBankDetailsEndpoints();
         app.MapValuationEndpoints();
         app.MapLoanEndpoints();
         app.MapSavingsInterestEndpoints();

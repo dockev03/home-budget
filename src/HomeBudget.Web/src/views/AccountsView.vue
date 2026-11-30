@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import {
+  mdiBankOutline,
   mdiBankTransfer,
   mdiChartLine,
   mdiCreditCardClockOutline,
@@ -11,6 +12,7 @@ import {
   mdiShieldCheckOutline,
 } from '@mdi/js'
 import { ApiError } from '@/api/errors'
+import AccountBankDialog from '@/components/AccountBankDialog.vue'
 import AccountDialog from '@/components/AccountDialog.vue'
 import CardStatementsDialog from '@/components/CardStatementsDialog.vue'
 import LoanDialog from '@/components/LoanDialog.vue'
@@ -21,6 +23,7 @@ import { useReferenceStore, type Account } from '@/stores/reference'
 import { formatAmount } from '@/utils/format'
 import { iconPath } from '@/utils/icons'
 import { availableText, nextDebitText } from '@/utils/cards'
+import { accountLogoUrl, bankSummary } from '@/utils/bank'
 import { accountTypes } from '@/utils/labels'
 import { savingsSummary } from '@/utils/savings'
 
@@ -37,6 +40,8 @@ const savingsDialog = ref(false)
 const savingsAccount = ref<Account | null>(null)
 const cardDialog = ref(false)
 const cardAccount = ref<Account | null>(null)
+const bankDialog = ref(false)
+const bankAccount = ref<Account | null>(null)
 const error = ref<string | null>(null)
 
 const accountName = (id: string | null) => (id ? reference.accountById.get(id)?.name : undefined)
@@ -70,6 +75,11 @@ function openLoan(account: Account) {
 function openCard(account: Account) {
   cardAccount.value = account
   cardDialog.value = true
+}
+
+function openBank(account: Account) {
+  bankAccount.value = account
+  bankDialog.value = true
 }
 
 function openSavings(account: Account) {
@@ -126,7 +136,13 @@ onMounted(() => reference.load(true).catch(() => (error.value = 'Chargement impo
         :class="{ 'text-disabled': account.isArchived }"
       >
         <template #prepend>
-          <v-avatar :color="account.color ?? 'primary'" variant="tonal">
+          <v-avatar v-if="account.logoUpdatedAt" rounded="lg" class="account-logo" data-testid="account-logo">
+            <v-img
+              :src="accountLogoUrl(account.id, account.logoUpdatedAt)!"
+              :alt="`Logo de ${account.name}`"
+            />
+          </v-avatar>
+          <v-avatar v-else :color="account.color ?? 'primary'" variant="tonal">
             <v-icon :icon="iconPath(account.icon ?? group.icon)" />
           </v-avatar>
         </template>
@@ -148,6 +164,12 @@ onMounted(() => reference.load(true).catch(() => (error.value = 'Chargement impo
           />
           <v-chip v-if="account.isArchived" size="x-small" class="ml-2">Archivé</v-chip>
         </v-list-item-title>
+        <v-list-item-subtitle
+          v-if="bankSummary(account.bankName, account.ibanLast4)"
+          data-testid="bank-summary"
+        >
+          {{ bankSummary(account.bankName, account.ibanLast4) }}
+        </v-list-item-subtitle>
         <v-list-item-subtitle v-if="account.remainingPrincipal != null">
           Capital restant dû : {{ formatAmount(account.remainingPrincipal) }}
         </v-list-item-subtitle>
@@ -200,6 +222,13 @@ onMounted(() => reference.load(true).catch(() => (error.value = 'Chargement impo
             @click.prevent.stop="openCard(account)"
           />
           <v-btn
+            :icon="mdiBankOutline"
+            variant="text"
+            size="small"
+            :aria-label="`Banque de ${account.name}`"
+            @click.prevent.stop="openBank(account)"
+          />
+          <v-btn
             v-if="auth.canWrite"
             :icon="mdiPencil"
             variant="text"
@@ -219,4 +248,21 @@ onMounted(() => reference.load(true).catch(() => (error.value = 'Chargement impo
   <LoanDialog v-model="loanDialog" :account="loanAccount" @changed="reload" />
   <SavingsInterestDialog v-model="savingsDialog" :account="savingsAccount" @changed="reload" />
   <CardStatementsDialog v-model="cardDialog" :account="cardAccount" />
+  <AccountBankDialog
+    v-model="bankDialog"
+    :account="bankAccount"
+    :can-write="auth.canWrite"
+    @changed="reload"
+  />
 </template>
+
+<style scoped>
+/* Logo de la banque : affiché entier sur fond neutre, quelle que soit sa forme. */
+.account-logo {
+  background: rgb(var(--v-theme-surface-light));
+}
+.account-logo :deep(.v-img__img) {
+  object-fit: contain;
+  padding: 2px;
+}
+</style>

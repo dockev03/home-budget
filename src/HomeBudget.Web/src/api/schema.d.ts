@@ -748,6 +748,246 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/accounts/{id}/bank": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Coordonnées bancaires complètes d'un compte, avec le RIB déduit d'un IBAN français. Session de l'application seulement. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BankDetailsDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /** Remplace les coordonnées bancaires (If-Match : version du compte). IBAN et BIC sont vérifiés. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BankDetailsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BankDetailsDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Precondition Failed */
+                412: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Precondition Required */
+                428: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/accounts/{id}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Logo du compte. Le front ajoute v (date du logo) pour qu'un changement ne serve pas l'ancienne copie hors ligne. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /** Remplace le logo du compte, envoyé tel quel (JPEG, PNG ou WebP, 128 Kio au plus). */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                    "application/octet-stream": string;
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Payload Too Large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unsupported Media Type */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Retire le logo : le compte reprend son icône. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/accounts/{accountId}/valuations": {
         parameters: {
             query?: never;
@@ -8795,6 +9035,120 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/accounts/{accountId}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Documents d'un compte (RIB, contrat…), du plus ancien au plus récent. Session de l'application seulement. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    accountId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AttachmentDto"][];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Ajoute un document au compte (JPEG, PNG, WebP, HEIC ou PDF, 10 Mio au plus), envoyé tel quel dans le corps de la requête. */
+        post: {
+            parameters: {
+                query?: {
+                    fileName?: string;
+                };
+                header?: never;
+                path: {
+                    accountId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                    "image/heic": string;
+                    "application/pdf": string;
+                    "application/octet-stream": string;
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AttachmentDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Payload Too Large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unsupported Media Type */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/attachments/{id}": {
         parameters: {
             query?: never;
@@ -8834,7 +9188,7 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        /** Retire une pièce jointe de son opération. Le fichier est effacé quand plus aucune opération ne l'utilise. */
+        /** Retire une pièce jointe de son opération ou de son compte. Le fichier est effacé quand plus rien ne l'utilise. */
         delete: {
             parameters: {
                 query?: never;
@@ -9477,6 +9831,10 @@ export interface components {
             deferredCardBalance: null | number;
             /** Format: double */
             availableBalance: null | number;
+            bankName: null | string;
+            ibanLast4: null | string;
+            /** Format: date-time */
+            logoUpdatedAt: null | string;
         };
         AccountList: {
             items: components["schemas"]["AccountDto"][];
@@ -9625,7 +9983,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
-            transactionId: string;
+            transactionId: null | string;
             fileName: string;
             contentType: string;
             /** Format: int64 */
@@ -9634,6 +9992,8 @@ export interface components {
             createdAt: string;
             /** Format: uuid */
             createdBy: null | string;
+            /** Format: uuid */
+            accountId: null | string;
         };
         /** @enum {unknown} */
         AuditAction: "LoginSucceeded" | "LoginFailed" | "LoginLockedOut" | "PasswordChanged" | "TwoFactorEnabled" | "TwoFactorDisabled" | "UserInvited" | "InvitationRevoked" | "InvitationAccepted" | "RoleChanged" | "UserDeactivated" | "UserReactivated" | "AccountVisibilityChanged" | "Exported" | "BackupExported" | "Restored" | "Deleted" | "ApiTokenCreated" | "ApiTokenRevoked" | "WebhookCreated" | "WebhookUpdated" | "WebhookDisabled" | "AttachmentsRestored" | "SessionRevoked";
@@ -9699,6 +10059,20 @@ export interface components {
             cardCutoffDay?: null | number;
             /** Format: int32 */
             cardDebitDay?: null | number;
+            bankName?: null | string;
+            bankHolderName?: null | string;
+            iban?: null | string;
+            bic?: null | string;
+            bankAddress?: null | string;
+        };
+        BackupAccountLogo: {
+            /** Format: uuid */
+            accountId: string;
+            contentType: null | string;
+            /** Format: byte */
+            content: null | string;
+            /** Format: date-time */
+            updatedAt: string;
         };
         BackupAdvance: {
             /** Format: uuid */
@@ -9716,13 +10090,15 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
-            transactionId: string;
+            transactionId: null | string;
             fileName: null | string;
             contentType: null | string;
             /** Format: int64 */
             size: number;
             sha256: null | string;
             audit: null | components["schemas"]["BackupAudit"];
+            /** Format: uuid */
+            accountId?: null | string;
         };
         BackupAudit: {
             /** Format: date-time */
@@ -9865,6 +10241,7 @@ export interface components {
             childcareDeclarations?: null | components["schemas"]["BackupChildcareDeclaration"][];
             savingsRates?: null | components["schemas"]["BackupSavingsRate"][];
             cardStatements?: null | components["schemas"]["BackupCardStatement"][];
+            accountLogos?: null | components["schemas"]["BackupAccountLogo"][];
         };
         BackupImportBatch: {
             /** Format: uuid */
@@ -10227,6 +10604,26 @@ export interface components {
             value: number;
             note: null | string;
             audit: null | components["schemas"]["BackupAudit"];
+        };
+        BankDetailsDto: {
+            /** Format: uuid */
+            accountId: string;
+            bankName: null | string;
+            holderName: null | string;
+            iban: null | string;
+            formattedIban: null | string;
+            bic: null | string;
+            address: null | string;
+            rib: null | components["schemas"]["FrenchRib"];
+            /** Format: int32 */
+            version: number;
+        };
+        BankDetailsRequest: {
+            bankName: null | string;
+            holderName: null | string;
+            iban: null | string;
+            bic: null | string;
+            address: null | string;
         };
         BenefitRowDto: {
             /** Format: uuid */
@@ -10912,6 +11309,12 @@ export interface components {
         };
         /** @enum {unknown} */
         ForecastStrategy: "Budget" | "Average";
+        FrenchRib: {
+            bankCode: string;
+            branchCode: string;
+            accountNumber: string;
+            key: string;
+        };
         /** @enum {unknown} */
         FrequencyUnit: "Day" | "Week" | "Month" | "Year";
         HealthDto: {

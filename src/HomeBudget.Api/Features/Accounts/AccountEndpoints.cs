@@ -73,6 +73,9 @@ public static class AccountEndpoints
     /// Compte courant auquel des cartes à débit différé sont rattachées : leur encours à ce jour (négatif), pas encore débité.
     /// </param>
     /// <param name="AvailableBalance">Même compte : solde réel diminué de l'encours de ses cartes (solde disponible).</param>
+    /// <param name="BankName">Nom de la banque (A11).</param>
+    /// <param name="IbanLast4">Quatre derniers caractères de l'IBAN (A11) ; l'IBAN complet est servi par /bank.</param>
+    /// <param name="LogoUpdatedAt">Date du logo du compte (A11), null sans logo : ajoutée à son adresse (v).</param>
     public sealed record AccountDto(
         Guid Id,
         string Name,
@@ -102,7 +105,10 @@ public static class AccountEndpoints
         DateOnly? NextDebitDate,
         decimal? NextDebitAmount,
         decimal? DeferredCardBalance,
-        decimal? AvailableBalance);
+        decimal? AvailableBalance,
+        string? BankName,
+        string? IbanLast4,
+        DateTimeOffset? LogoUpdatedAt);
 
     public sealed record AccountList(IReadOnlyList<AccountDto> Items, decimal NetWorth);
 
@@ -116,7 +122,8 @@ public static class AccountEndpoints
         var loans = await LoanEndpoints.RemainingPrincipalsAsync(db, clock, accounts.Select(a => a.Id));
         var savings = await SavingsInterestEndpoints.SummariesAsync(db, clock, accounts);
         var cards = await CardsAsync(db, clock, accounts);
-        var items = accounts.Select(a => ToDto(a, balances, loans, savings, cards)).ToList();
+        var logos = await LogosAsync(db, accounts.Select(a => a.Id));
+        var items = accounts.Select(a => ToDto(a, balances, loans, savings, cards, logos)).ToList();
         var netWorth = items.Where(a => a.IncludeInNetWorth && !a.IsArchived).Sum(a => a.Balance);
         return TypedResults.Ok(new AccountList(items, netWorth));
     }
@@ -364,14 +371,26 @@ public static class AccountEndpoints
             await Balances.ComputeAsync(db, clock, [account]),
             await LoanEndpoints.RemainingPrincipalsAsync(db, clock, [account.Id]),
             await SavingsInterestEndpoints.SummariesAsync(db, clock, [account]),
-            await CardsAsync(db, clock, [account]));
+            await CardsAsync(db, clock, [account]),
+            await LogosAsync(db, [account.Id]));
+
+    /// <summary>Date du logo de chaque compte qui en a un (A11), sans charger les images.</summary>
+    private static async Task<Dictionary<Guid, DateTimeOffset>> LogosAsync(AppDbContext db, IEnumerable<Guid> accountIds)
+    {
+        var ids = accountIds.ToList();
+        return await db.AccountLogos.AsNoTracking()
+            .Where(l => ids.Contains(l.AccountId))
+            .Select(l => new { l.AccountId, l.UpdatedAt })
+            .ToDictionaryAsync(l => l.AccountId, l => l.UpdatedAt);
+    }
 
     private static AccountDto ToDto(
         Account a,
         IReadOnlyDictionary<Guid, Balances.AccountBalance> balances,
         IReadOnlyDictionary<Guid, decimal> loans,
         IReadOnlyDictionary<Guid, (decimal Rate, decimal Earned)> savings,
-        CardSummaries cards)
+        CardSummaries cards,
+        IReadOnlyDictionary<Guid, DateTimeOffset> logos)
     {
         var balance = balances.GetValueOrDefault(a.Id);
         var hasSavings = savings.TryGetValue(a.Id, out var saving);
@@ -391,6 +410,9 @@ public static class AccountEndpoints
             hasNextDebit ? nextDebit.Date : null,
             hasNextDebit ? nextDebit.Amount : null,
             hasCards ? pending : null,
-            hasCards ? balance.Current + pending : null);
+            hasCards ? balance.Current + pending : null,
+            a.BankName,
+            BankDetails.Last4(a.Iban),
+            logos.TryGetValue(a.Id, out var logo) ? logo : null);
     }
 }

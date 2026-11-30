@@ -67,6 +67,21 @@ public sealed class Account : AuditableEntity
     /// <summary>Carte à débit différé (A10) : jour du débit sur le compte courant, le premier qui suit l'arrêté.</summary>
     public int? CardDebitDay { get; set; }
 
+    /// <summary>Coordonnées bancaires (A11) : nom de la banque, affiché sous le nom du compte.</summary>
+    public string? BankName { get; set; }
+
+    /// <summary>Coordonnées bancaires (A11) : titulaire tel qu'inscrit sur le RIB.</summary>
+    public string? BankHolderName { get; set; }
+
+    /// <summary>Coordonnées bancaires (A11) : IBAN normalisé (majuscules, sans espace), clé vérifiée (ISO 13616).</summary>
+    public string? Iban { get; set; }
+
+    /// <summary>Coordonnées bancaires (A11) : BIC de la banque (8 ou 11 caractères).</summary>
+    public string? Bic { get; set; }
+
+    /// <summary>Coordonnées bancaires (A11) : adresse de l'agence, sur plusieurs lignes.</summary>
+    public string? BankAddress { get; set; }
+
     public DeferredCardCycle? CardCycle =>
         Type == AccountType.DeferredCard && CardCutoffDay is { } cutoff && CardDebitDay is { } debit ? new DeferredCardCycle(cutoff, debit) : null;
 }

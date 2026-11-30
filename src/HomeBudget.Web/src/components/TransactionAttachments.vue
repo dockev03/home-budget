@@ -11,8 +11,11 @@ import {
   isPreviewable,
 } from '@/utils/attachments'
 
-/** Pièces jointes d'une opération (B7) : photo d'un ticket, facture, fiche de paie. */
-const props = defineProps<{ transactionId: string; canWrite: boolean }>()
+/**
+ * Pièces jointes d'une opération (B7) : photo d'un ticket, facture, fiche de paie ; ou, avec `accountId`, documents
+ * d'un compte (A11) : RIB, contrat, conditions tarifaires.
+ */
+const props = defineProps<{ transactionId?: string; accountId?: string; canWrite: boolean }>()
 const emit = defineEmits<{ changed: [count: number] }>()
 
 const items = ref<Schemas['AttachmentDto'][]>([])
@@ -26,11 +29,17 @@ async function load() {
   loading.value = true
   error.value = null
   try {
-    items.value = await unwrap(
-      api.GET('/api/transactions/{transactionId}/attachments', {
-        params: { path: { transactionId: props.transactionId } },
-      }),
-    )
+    items.value = props.accountId
+      ? await unwrap(
+          api.GET('/api/accounts/{accountId}/documents', {
+            params: { path: { accountId: props.accountId } },
+          }),
+        )
+      : await unwrap(
+          api.GET('/api/transactions/{transactionId}/attachments', {
+            params: { path: { transactionId: props.transactionId! } },
+          }),
+        )
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : 'Chargement impossible.'
   } finally {
@@ -51,14 +60,24 @@ async function upload(event: Event) {
         continue
       }
       // Le fichier part tel quel : le serveur reconnaît son type sur ses premiers octets.
-      const created = await unwrap(
-        api.POST('/api/transactions/{transactionId}/attachments', {
-          params: { path: { transactionId: props.transactionId }, query: { fileName: file.name } },
-          body: file as unknown as string,
-          bodySerializer: (body) => body as unknown as BodyInit,
-          headers: { 'Content-Type': file.type || 'application/octet-stream' },
-        }),
-      )
+      const options = {
+        body: file as unknown as string,
+        bodySerializer: (body: unknown) => body as BodyInit,
+        headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      }
+      const created = props.accountId
+        ? await unwrap(
+            api.POST('/api/accounts/{accountId}/documents', {
+              ...options,
+              params: { path: { accountId: props.accountId }, query: { fileName: file.name } },
+            }),
+          )
+        : await unwrap(
+            api.POST('/api/transactions/{transactionId}/attachments', {
+              ...options,
+              params: { path: { transactionId: props.transactionId! }, query: { fileName: file.name } },
+            }),
+          )
       items.value.push(created)
     }
   } catch (e) {
@@ -83,13 +102,13 @@ async function remove(id: string) {
 }
 
 onMounted(load)
-watch(() => props.transactionId, load)
+watch(() => [props.transactionId, props.accountId], load)
 </script>
 
 <template>
   <div class="mt-3" data-testid="attachments">
     <div class="d-flex align-center">
-      <span class="text-subtitle-2">Pièces jointes</span>
+      <span class="text-subtitle-2">{{ accountId ? 'Documents' : 'Pièces jointes' }}</span>
       <v-spacer />
       <template v-if="canWrite">
         <input
@@ -107,14 +126,19 @@ watch(() => props.transactionId, load)
           size="small"
           :loading="uploading"
           @click="input?.click()"
-          >Joindre</v-btn
+          >{{ accountId ? 'Ajouter' : 'Joindre' }}</v-btn
         >
       </template>
     </div>
     <v-progress-linear v-if="loading" indeterminate color="primary" class="my-1" />
     <v-alert v-if="error" type="error" variant="tonal" density="compact" class="my-1" :text="error" />
     <p v-if="!loading && items.length === 0" class="text-caption text-medium-emphasis">
-      Aucune. Photo, ticket, facture ou fiche de paie : JPEG, PNG, WebP, HEIC ou PDF, 10 Mo au plus.
+      <template v-if="accountId">
+        Aucun. RIB, contrat ou conditions tarifaires : JPEG, PNG, WebP, HEIC ou PDF, 10 Mo au plus.
+      </template>
+      <template v-else>
+        Aucune. Photo, ticket, facture ou fiche de paie : JPEG, PNG, WebP, HEIC ou PDF, 10 Mo au plus.
+      </template>
     </p>
     <v-list v-else density="compact" class="py-0">
       <v-list-item

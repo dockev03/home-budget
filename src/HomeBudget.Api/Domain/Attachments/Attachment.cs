@@ -1,9 +1,11 @@
 namespace HomeBudget.Api.Domain.Attachments;
 
 /// <summary>
-/// Pièce jointe d'une opération (B7) : photo d'un ticket, facture, fiche de paie. Le fichier est stocké une seule
-/// fois sous son empreinte SHA-256 (<c>/data/attachments/{sha256}</c>) et n'est jamais modifié ; deux opérations
-/// peuvent partager le même fichier. La pièce jointe suit la visibilité de son opération (R8).
+/// Pièce jointe d'une opération (B7) : photo d'un ticket, facture, fiche de paie ; ou document d'un compte (A11) :
+/// RIB, contrat, conditions tarifaires. Elle est rattachée à une opération ou à un compte, jamais aux deux. Le
+/// fichier est stocké une seule fois sous son empreinte SHA-256 (<c>/data/attachments/{sha256}</c>) et n'est jamais
+/// modifié ; deux pièces jointes peuvent partager le même fichier. Elle suit la visibilité de son opération ou de son
+/// compte (R8).
 /// </summary>
 public sealed class Attachment : AuditableEntity
 {
@@ -17,7 +19,14 @@ public sealed class Attachment : AuditableEntity
     /// <summary>Nombre maximal de pièces jointes par opération.</summary>
     public const int MaxPerTransaction = 20;
 
-    public Guid TransactionId { get; set; }
+    /// <summary>Nombre maximal de documents par compte.</summary>
+    public const int MaxPerAccount = 20;
+
+    /// <summary>Opération de la pièce jointe (B7) ; null pour un document de compte.</summary>
+    public Guid? TransactionId { get; set; }
+
+    /// <summary>Compte du document (A11) ; null pour une pièce jointe d'opération.</summary>
+    public Guid? AccountId { get; set; }
 
     /// <summary>Nom d'origine du fichier, affiché et proposé au téléchargement.</summary>
     public required string FileName { get; set; }

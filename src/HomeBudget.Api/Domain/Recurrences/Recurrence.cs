@@ -62,6 +62,16 @@ public sealed class Recurrence : AuditableEntity
     /// <summary>Mode de paiement des opérations générées (B14) ; jamais pour un virement récurrent.</summary>
     public Transactions.PaymentMethod? PaymentMethod { get; set; }
 
+    /// <summary>Décalage maximal, en périodes, du mois budgétaire des opérations générées (R9).</summary>
+    public const int MaxBudgetMonthOffset = 1;
+
+    /// <summary>
+    /// Mois budgétaire des opérations générées (R9), en périodes après celle de la date prévue : 1 pour « compter dans
+    /// le mois suivant » (le salaire du 28 novembre compté en décembre), −1 pour le précédent, 0 par défaut. Toujours 0
+    /// pour un virement récurrent.
+    /// </summary>
+    public int BudgetMonthOffset { get; set; }
+
     public AmountTolerance AmountTolerance => new(Tolerance, ToleranceUnit);
 
     /// <summary>Date à partir de laquelle les échéances produisent des opérations (création ou changement de règle).</summary>

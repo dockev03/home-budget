@@ -24,8 +24,10 @@ public static class ForecastEndpoints
 
     /// <param name="Total">Reste à vivre sur la période (R4).</param>
     /// <param name="PerDay">Reste à vivre par jour restant, aujourd'hui compris.</param>
+    /// <param name="Reserved">Mis de côté pour une période suivante (R9) : déjà dans le solde, retiré du reste à vivre.</param>
     public sealed record RemainingToLiveDto(
-        decimal Total, decimal PerDay, int DaysLeft, decimal Income, decimal Fixed, decimal Savings, decimal SafetyThreshold);
+        decimal Total, decimal PerDay, int DaysLeft, decimal Income, decimal Fixed, decimal Savings, decimal SafetyThreshold,
+        decimal Reserved);
 
     /// <param name="EndBalance">Solde prévu en fin de période.</param>
     /// <param name="ScenarioEndBalance">Même solde avec les scénarios (null sans scénario).</param>
@@ -102,7 +104,7 @@ public static class ForecastEndpoints
             r.Budget,
             r.Threshold,
             r.ThresholdDate,
-            new RemainingToLiveDto(rav.Total, rav.PerDay, rav.DaysLeft, rav.Income, rav.Fixed, rav.Savings, rav.SafetyThreshold),
+            new RemainingToLiveDto(rav.Total, rav.PerDay, rav.DaysLeft, rav.Income, rav.Fixed, rav.Savings, rav.SafetyThreshold, rav.Reserved),
             [.. r.Periods.Select(p => new ForecastPeriodDto(p.Period.Key, p.Period.Start, p.Period.End, p.EndBalance, p.ScenarioEndBalance))],
             [.. r.Daily.Select(ToDto)],
             r.Scenario is { } s

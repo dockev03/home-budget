@@ -3,6 +3,7 @@ using System.Text;
 using HomeBudget.Api.Domain.Tags;
 using HomeBudget.Api.Domain.Transactions;
 using HomeBudget.Api.Features.Payees;
+using HomeBudget.Api.Features.Periods;
 using HomeBudget.Api.Features.Reconciliations;
 using HomeBudget.Api.Features.Rules;
 using HomeBudget.Api.Features.Tags;
@@ -341,7 +342,7 @@ public static class TransactionEndpoints
         }
         if (request.ReferenceMonth is { } month && !TransactionValidation.IsReferenceMonthValid(request.Date, month))
         {
-            errors["referenceMonth"] = [$"Le mois concerné est à {TransactionValidation.ReferenceMonthRange} mois au plus de la date."];
+            errors["referenceMonth"] = [$"Le mois budgétaire est à {TransactionValidation.ReferenceMonthRange} mois au plus de la date."];
         }
         TransactionValidation.CheckPaymentMethod(request.PaymentMethod, request.CheckNumber, errors);
         return errors.Count == 0 ? null : TypedResults.ValidationProblem(errors);
@@ -355,7 +356,9 @@ public static class TransactionEndpoints
         transaction.Label = Clean(request.Label);
         transaction.Notes = Clean(request.Notes);
         transaction.IsCleared = request.IsCleared ?? transaction.IsCleared;
-        transaction.ReferenceMonth = TransactionValidation.NormalizeReferenceMonth(request.Date, request.ReferenceMonth);
+        transaction.ReferenceMonth = request.ReferenceMonth is null
+            ? null
+            : (await PeriodEndpoints.CalculatorAsync(db)).NormalizeReferenceMonth(request.Date, request.ReferenceMonth);
         transaction.PaymentMethod = request.PaymentMethod;
         transaction.CheckNumber = request.PaymentMethod == PaymentMethod.Check ? PaymentMethods.NormalizeCheckNumber(request.CheckNumber) : null;
         // Les lignes sont recréées : leurs liens de remboursement (B11) sont repris par position. Si toutes les lignes

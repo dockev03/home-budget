@@ -4,7 +4,11 @@ using HomeBudget.Api.Domain.Periods;
 namespace HomeBudget.Api.Domain.Forecasts;
 
 /// <summary>Mouvement signé (négatif = sortie) daté, avec sa catégorie éventuelle.</summary>
-public readonly record struct ForecastMovement(DateOnly Date, decimal Amount, Guid? CategoryId);
+/// <param name="ForLaterPeriod">
+/// Mois budgétaire (R9) postérieur à la période en cours : le mouvement touche les comptes, mais n'est pas attendu
+/// dans le reste à vivre de la période (le salaire du 28 novembre compté en décembre).
+/// </param>
+public readonly record struct ForecastMovement(DateOnly Date, decimal Amount, Guid? CategoryId, bool ForLaterPeriod = false);
 
 public sealed record ForecastCategory(Guid Id, Guid? ParentId, CategoryKind Kind);
 
@@ -30,6 +34,10 @@ public readonly record struct ForecastBudget(Guid CategoryId, decimal Remaining)
 /// Mouvements fictifs des scénarios demandés (F5), sur les comptes de la prévision. Seuls ceux datés d'aujourd'hui
 /// à la fin de l'horizon comptent ; ils forment une série à part et ne touchent jamais la prévision de base.
 /// </param>
+/// <param name="Reserved">
+/// Opérations déjà passées sur ces comptes dont le mois budgétaire (R9) est postérieur à la période en cours (somme
+/// signée) : un revenu reçu d'avance est dans le solde actuel, mais mis de côté pour sa période et retiré du reste à vivre.
+/// </param>
 public sealed record ForecastInput(
     Period Period,
     DateOnly Today,
@@ -43,7 +51,8 @@ public sealed record ForecastInput(
     decimal Threshold,
     decimal SafetyThreshold,
     IReadOnlyList<ForecastFuturePeriod>? FuturePeriods = null,
-    IReadOnlyList<ForecastMovement>? ScenarioMovements = null);
+    IReadOnlyList<ForecastMovement>? ScenarioMovements = null,
+    decimal Reserved = 0);
 
 /// <summary>Période à venir de l'horizon (F4), prévue en entier.</summary>
 /// <param name="Transactions">Opérations déjà saisies dans la période, sur les comptes de la prévision.</param>
@@ -75,8 +84,10 @@ public sealed record ExpectedByKind(decimal Income, decimal Fixed, decimal Varia
 
 /// <param name="Total">Reste à vivre sur la période (R4).</param>
 /// <param name="PerDay">Reste à vivre par jour restant, aujourd'hui compris.</param>
+/// <param name="Reserved">Mis de côté pour une période suivante (R9) : revenus reçus d'avance, nets des dépenses d'avance.</param>
 public sealed record RemainingToLive(
-    decimal Total, decimal PerDay, int DaysLeft, decimal Income, decimal Fixed, decimal Savings, decimal SafetyThreshold);
+    decimal Total, decimal PerDay, int DaysLeft, decimal Income, decimal Fixed, decimal Savings, decimal SafetyThreshold,
+    decimal Reserved = 0);
 
 /// <param name="FutureTransactions">Opérations déjà saisies, datées après aujourd'hui.</param>
 /// <param name="Scheduled">Échéances de récurrence restantes.</param>
@@ -176,7 +187,7 @@ public static class ForecastEngine
 
         var expected = Expected(future, scheduled, forecastDays > 0 ? budget : [], categories);
         var daysLeft = forecastDays + 1;
-        var rav = current + expected.Income - expected.Fixed - expected.Savings - input.SafetyThreshold;
+        var rav = current - input.Reserved + expected.Income - expected.Fixed - expected.Savings - input.SafetyThreshold;
 
         return new ForecastResult(
             current,
@@ -195,7 +206,8 @@ public static class ForecastEngine
                 expected.Income,
                 expected.Fixed,
                 expected.Savings,
-                input.SafetyThreshold),
+                input.SafetyThreshold,
+                input.Reserved),
             [.. ends.Select(e => new ForecastPeriodEnd(e.Period, e.End, scenario is { } sc ? e.End + sc.CumulatedAt(e.Period.End) : null))],
             scenario?.Forecast);
     }
@@ -298,7 +310,8 @@ public static class ForecastEngine
 
     /// <summary>
     /// Ce qui reste attendu par nature : opérations futures, échéances et budget restant. Un mouvement sans
-    /// catégorie compte comme un revenu s'il est positif, comme une dépense fixe sinon.
+    /// catégorie compte comme un revenu s'il est positif, comme une dépense fixe sinon. Un mouvement dont le mois
+    /// budgétaire est postérieur à la période (R9) n'est pas attendu dans la période.
     /// </summary>
     private static ExpectedByKind Expected(
         IEnumerable<ForecastMovement> future, IEnumerable<ForecastMovement> scheduled, IEnumerable<BudgetRemainder> budget,
@@ -306,7 +319,7 @@ public static class ForecastEngine
     {
         var sums = new Dictionary<CategoryKind, decimal>();
         void Add(CategoryKind kind, decimal signed) => sums[kind] = sums.GetValueOrDefault(kind) + Sign(kind) * signed;
-        foreach (var m in future.Concat(scheduled))
+        foreach (var m in future.Concat(scheduled).Where(m => !m.ForLaterPeriod))
         {
             var kind = m.CategoryId is { } id && categories.TryGetValue(id, out var c) ? c.Kind
                 : m.Amount > 0 ? CategoryKind.Income : CategoryKind.Fixed;

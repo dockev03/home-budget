@@ -356,6 +356,10 @@ public static class BackupValidator
             {
                 Defined(where, recurrenceMethod, errors);
             }
+            if (Math.Abs(r.BudgetMonthOffset) > Recurrence.MaxBudgetMonthOffset)
+            {
+                errors.Add($"{where} : mois budgétaire invalide.");
+            }
             if (!new AmountTolerance(r.Tolerance, r.ToleranceUnit).IsValid)
             {
                 errors.Add($"{where} : tolérance invalide.");

@@ -100,4 +100,47 @@ public sealed class PeriodCalculatorTests
         period.Contains(new DateOnly(2028, 2, 29)).ShouldBeTrue();
         period.Contains(new DateOnly(2028, 3, 1)).ShouldBeFalse();
     }
+
+    [Theory]
+    [InlineData("Calendar", 1, "2026-12-01", "2026-12-01", "2026-12-31")]
+    [InlineData("FixedDay", 25, "2026-12-01", "2026-11-25", "2026-12-24")]
+    [InlineData("FixedDay", 5, "2026-12-01", "2026-12-05", "2027-01-04")]
+    public void Budget_month_is_the_period_named_after_it(string mode, int startDay, string month, string start, string end)
+    {
+        var calculator = new PeriodCalculator(Enum.Parse<PeriodMode>(mode), startDay);
+        var date = new DateOnly(2026, 11, 10);
+
+        var period = calculator.ForBudget(date, DateOnly.Parse(month));
+
+        period.Key.ShouldBe("2026-12");
+        period.Start.ShouldBe(DateOnly.Parse(start));
+        period.End.ShouldBe(DateOnly.Parse(end));
+        calculator.BudgetDate(date, DateOnly.Parse(month)).ShouldBe(period.Start);
+        calculator.ForBudget(date, null).ShouldBe(calculator.For(date));
+        calculator.BudgetDate(date, null).ShouldBe(date);
+    }
+
+    [Fact]
+    public void Budget_month_is_dropped_only_when_it_changes_nothing()
+    {
+        var calendar = new PeriodCalculator(PeriodMode.Calendar, 1);
+        calendar.NormalizeReferenceMonth(new DateOnly(2026, 11, 28), new DateOnly(2026, 11, 15)).ShouldBeNull();
+        calendar.NormalizeReferenceMonth(new DateOnly(2026, 11, 28), new DateOnly(2026, 12, 15)).ShouldBe(new DateOnly(2026, 12, 1));
+        calendar.NormalizeReferenceMonth(new DateOnly(2026, 11, 28), null).ShouldBeNull();
+
+        // Jour fixe 25 : le 28 novembre est dans la période de décembre ; « novembre » la ramène à la période précédente.
+        var fixedDay = new PeriodCalculator(PeriodMode.FixedDay, 25);
+        fixedDay.NormalizeReferenceMonth(new DateOnly(2026, 11, 28), new DateOnly(2026, 11, 1)).ShouldBe(new DateOnly(2026, 11, 1));
+        fixedDay.NormalizeReferenceMonth(new DateOnly(2026, 11, 10), new DateOnly(2026, 11, 1)).ShouldBeNull();
+    }
+
+    [Fact]
+    public void Shift_moves_by_whole_periods()
+    {
+        var fixedDay = new PeriodCalculator(PeriodMode.FixedDay, 25);
+        var december = fixedDay.For(new DateOnly(2026, 12, 1));
+        fixedDay.Shift(december, 1).Key.ShouldBe("2027-01");
+        fixedDay.Shift(december, -1).Key.ShouldBe("2026-11");
+        fixedDay.Shift(december, 0).ShouldBe(december);
+    }
 }

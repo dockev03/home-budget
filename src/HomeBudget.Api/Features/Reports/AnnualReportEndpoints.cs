@@ -61,8 +61,8 @@ public static class AnnualReportEndpoints
         }
 
         var categories = await db.Categories.AsNoTracking().ToListAsync(ct);
-        var (current, uncategorized) = await BudgetEndpoints.ActualSumsAsync(db, first.Start, last.End, ct);
-        var (previous, previousUncategorized) = await BudgetEndpoints.ActualSumsAsync(db, previousFirst.Start, previousLast.End, ct);
+        var (current, uncategorized) = await BudgetEndpoints.ActualSumsAsync(db, calculator, first.Start, last.End, ct);
+        var (previous, previousUncategorized) = await BudgetEndpoints.ActualSumsAsync(db, calculator, previousFirst.Start, previousLast.End, ct);
 
         decimal Own(Dictionary<Guid, decimal> sums, Category c) => (c.Kind == CategoryKind.Income ? 1m : -1m) * sums.GetValueOrDefault(c.Id);
         decimal Total(Dictionary<Guid, decimal> sums, Category c) =>

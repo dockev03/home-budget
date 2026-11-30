@@ -169,11 +169,13 @@ public static class CustomReportEndpoints
         }
 
         var categories = await db.Categories.AsNoTracking().ToDictionaryAsync(c => c.Id, ct);
+        var (anchorMonths, anchorDays) = (calculator.AnchorMonths, calculator.AnchorDays);
         var lines = db.TransactionLines.AsNoTracking()
             .Join(db.Transactions, l => l.TransactionId, t => t.Id, (l, t) => new
             {
                 Line = l,
-                t.Date,
+                // Date budgétaire (R9) : un revenu compté dans un autre mois y est filtré et regroupé.
+                Date = t.ReferenceMonth == null ? t.Date : t.ReferenceMonth.Value.AddMonths(anchorMonths).AddDays(anchorDays),
                 t.AccountId,
                 t.PayeeId,
                 IsTransfer = t.TransferId != null,

@@ -50,7 +50,7 @@ public static class FlowEndpoints
             return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["to"] = ["La période de fin précède celle de début."] });
         }
         var categories = await db.Categories.AsNoTracking().ToDictionaryAsync(c => c.Id, ct);
-        var (sums, uncategorized) = await BudgetEndpoints.ActualSumsAsync(db, first.Start, last.End, ct);
+        var (sums, uncategorized) = await BudgetEndpoints.ActualSumsAsync(db, calculator, first.Start, last.End, ct);
 
         // Réalisé par catégorie principale (R2) : positif pour un revenu comme pour une dépense.
         var byMain = new Dictionary<Guid, decimal>();

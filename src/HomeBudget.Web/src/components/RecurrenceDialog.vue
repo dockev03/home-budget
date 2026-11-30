@@ -8,6 +8,7 @@ import { ApiError, unwrap } from '@/api/errors'
 import { useReferenceStore } from '@/stores/reference'
 import SplitLinesEditor from '@/components/SplitLinesEditor.vue'
 import { amountInput, emptyAllocationLine, type AllocationLine } from '@/utils/allocation'
+import { budgetMonthOffsets } from '@/utils/budgetMonth'
 import { parseAmount, roundCents, todayIso } from '@/utils/format'
 import { categoryKindTitle, paymentMethods, type PaymentMethod } from '@/utils/labels'
 import {
@@ -58,6 +59,8 @@ const isSubscription = ref(false)
 const businessDayShift = ref<BusinessDayShift>('None')
 /** Mode de paiement des opérations générées (B14). */
 const paymentMethod = ref<PaymentMethod | null>(null)
+/** Mois budgétaire des opérations générées (R9), en mois après celui de l'échéance. */
+const budgetMonthOffset = ref(0)
 
 const valid = ref(false)
 const saving = ref(false)
@@ -151,6 +154,7 @@ async function reset() {
     isSubscription.value = false
     businessDayShift.value = 'None'
     paymentMethod.value = null
+    budgetMonthOffset.value = 0
     return
   }
   kind.value = r.toAccountId ? 'transfer' : r.amount > 0 ? 'income' : 'expense'
@@ -183,6 +187,7 @@ async function reset() {
   isSubscription.value = r.isSubscription
   businessDayShift.value = r.businessDayShift
   paymentMethod.value = r.paymentMethod ?? null
+  budgetMonthOffset.value = r.budgetMonthOffset ?? 0
 }
 
 watch(visible, (open) => {
@@ -247,6 +252,7 @@ async function save() {
     isSubscription: kind.value !== 'transfer' && isSubscription.value,
     businessDayShift: shiftAllowed.value ? businessDayShift.value : 'None',
     paymentMethod: kind.value === 'transfer' ? null : paymentMethod.value,
+    budgetMonthOffset: kind.value === 'transfer' ? 0 : budgetMonthOffset.value,
   }
   try {
     if (props.recurrence) {
@@ -361,6 +367,16 @@ async function remove() {
             label="Mode de paiement"
             clearable
             data-testid="recurrence-payment-method"
+          />
+          <v-select
+            v-if="kind !== 'transfer'"
+            v-model="budgetMonthOffset"
+            :items="budgetMonthOffsets"
+            label="Compter dans le budget du"
+            hint="Le salaire versé fin novembre pour vivre en décembre : « Mois suivant ». Le solde suit la date."
+            persistent-hint
+            class="mb-2"
+            data-testid="recurrence-budget-month"
           />
 
           <v-autocomplete

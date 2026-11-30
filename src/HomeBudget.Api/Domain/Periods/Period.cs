@@ -81,6 +81,48 @@ public sealed class PeriodCalculator
         return true;
     }
 
+    /// <summary>Période décalée de <paramref name="count"/> périodes (négatif : vers le passé).</summary>
+    public Period Shift(Period period, int count)
+    {
+        var start = period.Start.AddMonths(count);
+        return FromStart(new DateOnly(start.Year, start.Month, _startDay));
+    }
+
+    /// <summary>
+    /// Mois budgétaire (R9) : période dans laquelle une opération compte pour le budget, le réalisé et les rapports.
+    /// Celle qui porte le nom de son mois budgétaire s'il est renseigné, celle de sa date sinon.
+    /// </summary>
+    public Period ForBudget(DateOnly date, DateOnly? referenceMonth) =>
+        referenceMonth is { } month ? FromStart(month.AddMonths(AnchorMonths).AddDays(AnchorDays)) : For(date);
+
+    /// <summary>Date budgétaire (R9) : la date de l'opération, ou le 1er jour de la période de son mois budgétaire.</summary>
+    public DateOnly BudgetDate(DateOnly date, DateOnly? referenceMonth) =>
+        referenceMonth is { } month ? month.AddMonths(AnchorMonths).AddDays(AnchorDays) : date;
+
+    /// <summary>
+    /// Décalage du 1er d'un mois budgétaire jusqu'au 1er jour de la période qui porte son nom, en mois puis en jours :
+    /// <c>mois.AddMonths(AnchorMonths).AddDays(AnchorDays)</c>, traduisible en SQL (voir <see cref="BudgetDate"/>).
+    /// </summary>
+    public int AnchorMonths => NamedByStartMonth ? 0 : -1;
+
+    /// <inheritdoc cref="AnchorMonths"/>
+    public int AnchorDays => _startDay - 1;
+
+    /// <summary>
+    /// Mois budgétaire ramené au 1er du mois ; null s'il est absent, ou s'il est à la fois le mois de la date et celui
+    /// de sa période (il ne change alors rien).
+    /// </summary>
+    public DateOnly? NormalizeReferenceMonth(DateOnly date, DateOnly? month)
+    {
+        if (month is not { } m)
+        {
+            return null;
+        }
+        var first = new DateOnly(m.Year, m.Month, 1);
+        var own = For(date);
+        return first.Year == date.Year && first.Month == date.Month && own.Year == date.Year && own.Month == date.Month ? null : first;
+    }
+
     private bool NamedByStartMonth => _startDay <= LastDayNamedByStartMonth;
 
     private Period FromStart(DateOnly start)

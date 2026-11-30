@@ -133,7 +133,7 @@ internal sealed class BudgetBook
     private async Task<(BudgetResult Result, decimal Uncategorized)> BaseAsync(
         Period period, Dictionary<Guid, decimal>? carried, CancellationToken ct)
     {
-        var (actualSums, uncategorized) = await BudgetEndpoints.ActualSumsAsync(db, period.Start, period.End, ct);
+        var (actualSums, uncategorized) = await BudgetEndpoints.ActualSumsAsync(db, Calculator, period.Start, period.End, ct);
         var result = BudgetCalculator.Compute(new BudgetInput(
             [.. categories.Select(c => Definition(c, period))],
             actualSums,

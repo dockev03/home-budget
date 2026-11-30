@@ -10434,6 +10434,11 @@ export interface components {
             businessDayShift?: components["schemas"]["BusinessDayShift"];
             paymentMethod?: null | components["schemas"]["PaymentMethod"];
             lines?: null | components["schemas"]["BackupRecurrenceLine"][];
+            /**
+             * Format: int32
+             * @default 0
+             */
+            budgetMonthOffset: number;
         };
         BackupRecurrenceLine: {
             /** Format: uuid */
@@ -12034,6 +12039,8 @@ export interface components {
             businessDayShift: components["schemas"]["BusinessDayShift"];
             paymentMethod: null | components["schemas"]["PaymentMethod"];
             lines: components["schemas"]["RecurrenceLineDto"][];
+            /** Format: int32 */
+            budgetMonthOffset: number;
         };
         /** @enum {unknown} */
         RecurrenceEnd: "Never" | "OnDate" | "AfterCount";
@@ -12085,6 +12092,11 @@ export interface components {
             businessDayShift?: components["schemas"]["BusinessDayShift"];
             paymentMethod?: null | components["schemas"]["PaymentMethod"];
             lines?: null | components["schemas"]["RecurrenceLineRequest"][];
+            /**
+             * Format: int32
+             * @default 0
+             */
+            budgetMonthOffset: number;
         };
         /** @enum {unknown} */
         Reimburser: "None" | "PrimaryInsurance" | "Mutual";
@@ -12106,6 +12118,8 @@ export interface components {
             savings: number;
             /** Format: double */
             safetyThreshold: number;
+            /** Format: double */
+            reserved: number;
         };
         ReportDto: {
             /** Format: date */

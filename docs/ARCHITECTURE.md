@@ -160,7 +160,8 @@ Recurrence                 Id, AccountId, Label, PayeeId?, Frequency{Day,Week,Mo
                            StartDate, EndDate?, MaxOccurrences?, Mode{Auto,Confirm}, Tolerance,
                            BusinessDay{None,Next,Previous}, IsSubscription, TransferAccountId?, IsActive,
                            PaymentMethod? (B14, copié sur les opérations générées ; jamais pour un virement)
-RecurrenceLine             RecurrenceId, CategoryId, Amount
+RecurrenceLine             Id, RecurrenceId, CategoryId?, Amount, Memo, SortOrder   (E11 : ventilation, 2 lignes
+                           au moins, somme = montant ; aucune si la récurrence porte une seule CategoryId)
 RecurrenceOccurrence       RecurrenceId, Date, State{Generated,Skipped,Matched}, TransactionId?,
                            ExpectedAmount? (P1 : montant de la récurrence figé au traitement de l'échéance)
 
@@ -246,7 +247,7 @@ Il n'y a pas d'éditeur de règles. L'appli apprend des corrections :
 - **`PUT /api/transactions/{id}/links`** : `lineReimbursesIds` (une dépense ou null par ligne, dans l'ordre) ; à défaut, `reimbursesId` s'applique à toutes les lignes. Modifier les lignes d'une opération reprend leurs liens par position ; si toutes les lignes remboursaient la même dépense, les lignes ajoutées la reprennent aussi.
 - **Lien de l'en-tête** (`Transaction.ReimbursesId`) : conservé et tenu à jour (la dépense commune à toutes les lignes liées, null si elles en remboursent plusieurs) pour qu'un retour à la version précédente reste possible ; il n'est lu par aucun calcul. La migration `LineReimbursements` recopie le lien de l'en-tête sur toutes les lignes ; la colonne pourra être supprimée dans une étape suivante.
 - **Historique** (B13) : le champ `reimburses` liste les dépenses remboursées, séparées par des virgules.
-- Sauvegarde : format 16 (lien par ligne) ; une sauvegarde antérieure reporte le lien de l'opération sur toutes ses lignes.
+- Sauvegarde : format 17 (lien par ligne) ; une sauvegarde antérieure reporte le lien de l'opération sur toutes ses lignes.
 
 ### 6.4 Hors ligne (L5)
 

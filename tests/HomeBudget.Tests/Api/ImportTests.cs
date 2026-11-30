@@ -172,6 +172,44 @@ public sealed class ImportTests
     }
 
     [Fact]
+    public async Task Imported_transaction_replaces_a_split_occurrence_pro_rata()
+    {
+        await using var factory = Factory();
+        var admin = await factory.CreateAdminClientAsync();
+        var account = await admin.CreateAccountAsync("Courant", initialDate: Opening);
+        var phone = await admin.CategoryIdAsync("Forfait mobile");
+        var internet = await admin.CategoryIdAsync("Internet");
+
+        // Ventilée (E11), générée aujourd'hui : 15 € attendus, 15,99 € prélevés (tolérance de 1 €).
+        await admin.CreateAsync("/api/recurrences", new
+        {
+            label = "Forfait",
+            accountId = account,
+            amount = -15m,
+            mode = "Automatic",
+            startDate = TestScenario.Iso(Today),
+            unit = "Month",
+            interval = 1,
+            end = "Never",
+            isInstallment = false,
+            tolerance = 1m,
+            lines = new[] { new { categoryId = phone, amount = -10m }, new { categoryId = internet, amount = -5m } },
+        });
+        var phoneLine = Lines(await PreviewAsync(admin, File(account, Ofx)))[1];
+        phoneLine.GetProperty("status").GetString().ShouldBe("Match");
+
+        (await CommitAsync(admin, account, Ofx, lines: [phoneLine.GetProperty("line").GetInt32()]))
+            .GetProperty("matched").GetInt32().ShouldBe(1);
+
+        var forfait = (await TransactionsAsync(admin, account)).ShouldHaveSingleItem();
+        forfait.Decimal("amount").ShouldBe(-15.99m);
+        forfait.GetProperty("isCleared").GetBoolean().ShouldBeTrue();
+        var lines = forfait.GetProperty("lines").EnumerateArray().ToList();
+        lines.Select(l => l.GetProperty("categoryId").GetGuid()).ShouldBe([phone, internet]);
+        lines.Select(l => l.Decimal("amount")).ShouldBe([-10.66m, -5.33m]);
+    }
+
+    [Fact]
     public async Task Declining_the_match_imports_a_separate_transaction_and_keeps_the_occurrence()
     {
         await using var factory = Factory();

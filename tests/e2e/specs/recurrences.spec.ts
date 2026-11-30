@@ -1,5 +1,17 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { login, watchCsp } from './helpers'
+
+async function search(page: Page, label: string, option: string) {
+  const field = page.getByRole('dialog').getByRole('combobox', { name: label })
+  await field.locator('xpath=ancestor::div[contains(@class, "v-field ")][1]').click()
+  await field.pressSequentially(option)
+  await page
+    .getByRole('listbox', { name: label })
+    .getByRole('option')
+    .filter({ hasText: new RegExp(`^${option}`) })
+    .first()
+    .click()
+}
 
 test.describe.serial('récurrences', () => {
   test('récurrence à valider, confirmation avec montant ajusté et prévision', async ({ page }, testInfo) => {
@@ -43,6 +55,46 @@ test.describe.serial('récurrences', () => {
     await expect(forecast).toContainText('Fin de période')
     await expect(forecast).toContainText('Solde prévu')
     await expect(forecast).toContainText('Reste à vivre')
+    expect(csp).toEqual([])
+  })
+
+  test('récurrence ventilée sur deux catégories (E11)', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'La récurrence est créée une seule fois.')
+    const csp = watchCsp(page)
+    await login(page)
+
+    const drawer = page.locator('.v-navigation-drawer')
+    await drawer.getByText('Récurrences', { exact: true }).click()
+    await page.getByRole('button', { name: 'Nouvelle récurrence' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Libellé', { exact: true }).fill('Mutuelle santé')
+    await dialog.getByLabel('Montant', { exact: true }).fill('90')
+    // Première échéance dans un mois : aucune opération créée, les soldes des specs suivantes ne bougent pas.
+    const start = new Date()
+    start.setMonth(start.getMonth() + 1)
+    await dialog.getByLabel('Première échéance').fill(start.toISOString().slice(0, 10))
+    await dialog.getByRole('radio', { name: /À valider/ }).check()
+    await dialog.getByTestId('recurrence-split-toggle').click()
+    await search(page, 'Catégorie 1', 'Courses')
+    await dialog.getByLabel('Montant', { exact: true }).nth(1).fill('60')
+    await search(page, 'Catégorie 2', 'Chien')
+    await dialog.getByLabel('Montant', { exact: true }).nth(2).click()
+    await expect(dialog.getByLabel('Montant', { exact: true }).nth(2)).toHaveValue('30')
+    // Le reste proposé à l'entrée dans la ligne 1 a été remplacé par la saisie, pas complété.
+    await expect(dialog.getByLabel('Montant', { exact: true }).nth(1)).toHaveValue('60')
+    await dialog.getByRole('button', { name: 'Enregistrer' }).click()
+    await expect(dialog).toBeHidden()
+
+    const item = page.getByRole('listitem').filter({ hasText: 'Mutuelle santé' })
+    await expect(item).toContainText('Ventilée : Courses, Chien')
+
+    // Rouverte : la ventilation est conservée.
+    await item.click()
+    await expect(dialog.getByTestId('split-lines')).toBeVisible()
+    await expect(dialog.getByLabel('Montant', { exact: true }).nth(1)).toHaveValue('60')
+    await expect(dialog.getByLabel('Montant', { exact: true }).nth(2)).toHaveValue('30')
+    await expect(dialog.getByTestId('split-remaining')).toContainText('Tout est réparti')
+    await dialog.getByRole('button', { name: 'Annuler' }).click()
     expect(csp).toEqual([])
   })
 })

@@ -13,7 +13,7 @@ namespace HomeBudget.Tests.Api;
 public sealed class DatabaseMigrationTests
 {
     /// <summary>Migration qui précède le lien de remboursement par ligne.</summary>
-    private const string BeforeLineReimbursements = "20261129131605_PaymentMethods";
+    private const string BeforeLineReimbursements = "20261130134841_RecurrenceLines";
 
     /// <summary>Migration ancienne vers laquelle revenir pour avoir des migrations en attente.</summary>
     private const string OlderMigration = "20261129103944_DeferredCards";

@@ -54,7 +54,7 @@ public sealed record BackupDocument(
 {
     public const string FormatName = "home-budget-backup";
 
-    public const int CurrentVersion = 16;
+    public const int CurrentVersion = 17;
 
     /// <summary>Version 1 : sans profils ni historique d'import (étapes 1 à 4), toujours restaurable.</summary>
     public const int MinVersion = 1;
@@ -107,11 +107,14 @@ public sealed record BackupDocument(
     /// <summary>Version 15 : mode de paiement des opérations et des récurrences, numéro des chèques (B14, B15).</summary>
     public const int PaymentMethodsVersion = 15;
 
+    /// <summary>Version 16 : ventilation des récurrences sur plusieurs catégories (E11).</summary>
+    public const int RecurrenceLinesVersion = 16;
+
     /// <summary>
-    /// Version 16 : lien de remboursement par ligne (B11), pour ventiler un remboursement sur plusieurs dépenses.
+    /// Version 17 : lien de remboursement par ligne (B11), pour ventiler un remboursement sur plusieurs dépenses.
     /// Avant, le lien de l'opération est reporté sur toutes ses lignes.
     /// </summary>
-    public const int LineReimbursementsVersion = 16;
+    public const int LineReimbursementsVersion = 17;
 }
 
 /// <summary>Traçabilité (K2) et version de concurrence, conservées à la restauration.</summary>
@@ -324,7 +327,11 @@ public sealed record BackupRecurrence(
     ToleranceUnit ToleranceUnit = ToleranceUnit.Amount,
     bool IsSubscription = false,
     BusinessDayShift BusinessDayShift = BusinessDayShift.None,
-    PaymentMethod? PaymentMethod = null);
+    PaymentMethod? PaymentMethod = null,
+    List<BackupRecurrenceLine?>? Lines = null);
+
+/// <summary>Ligne de ventilation d'une récurrence (E11), absente avant la version 16.</summary>
+public sealed record BackupRecurrenceLine(Guid Id, Guid? CategoryId, decimal Amount, string? Memo);
 
 public sealed record BackupOccurrence(
     Guid Id,

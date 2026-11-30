@@ -10042,6 +10042,16 @@ export interface components {
             isSubscription: boolean;
             businessDayShift?: components["schemas"]["BusinessDayShift"];
             paymentMethod?: null | components["schemas"]["PaymentMethod"];
+            lines?: null | components["schemas"]["BackupRecurrenceLine"][];
+        };
+        BackupRecurrenceLine: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            categoryId: null | string;
+            /** Format: double */
+            amount: number;
+            memo: null | string;
         };
         BackupSavedReport: {
             /** Format: uuid */
@@ -11409,6 +11419,7 @@ export interface components {
             scheduledDate: string;
             /** Format: date */
             dueDate: string;
+            lines: components["schemas"]["RecurrenceLineDto"][];
         };
         PeriodBudgetDto: {
             /** Format: uuid */
@@ -11605,9 +11616,24 @@ export interface components {
             isSubscription: boolean;
             businessDayShift: components["schemas"]["BusinessDayShift"];
             paymentMethod: null | components["schemas"]["PaymentMethod"];
+            lines: components["schemas"]["RecurrenceLineDto"][];
         };
         /** @enum {unknown} */
         RecurrenceEnd: "Never" | "OnDate" | "AfterCount";
+        RecurrenceLineDto: {
+            /** Format: uuid */
+            categoryId: null | string;
+            /** Format: double */
+            amount: number;
+            memo: null | string;
+        };
+        RecurrenceLineRequest: {
+            /** Format: uuid */
+            categoryId: null | string;
+            /** Format: double */
+            amount: number;
+            memo: null | string;
+        };
         /** @enum {unknown} */
         RecurrenceMode: "Automatic" | "ToValidate";
         RecurrenceRequest: {
@@ -11641,6 +11667,7 @@ export interface components {
             isSubscription: boolean;
             businessDayShift?: components["schemas"]["BusinessDayShift"];
             paymentMethod?: null | components["schemas"]["PaymentMethod"];
+            lines?: null | components["schemas"]["RecurrenceLineRequest"][];
         };
         /** @enum {unknown} */
         Reimburser: "None" | "PrimaryInsurance" | "Mutual";
@@ -12076,6 +12103,7 @@ export interface components {
             monthlyCost: number;
             /** Format: double */
             annualCost: number;
+            lines: components["schemas"]["RecurrenceLineDto"][];
         };
         SubscriptionKeys: {
             p256dh: string;

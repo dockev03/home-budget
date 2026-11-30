@@ -1,15 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
-import {
-  mdiCallSplit,
-  mdiClose,
-  mdiContentCopy,
-  mdiDeleteOutline,
-  mdiHistory,
-  mdiLockOutline,
-  mdiPlus,
-} from '@mdi/js'
+import { mdiCallSplit, mdiClose, mdiContentCopy, mdiHistory, mdiLockOutline } from '@mdi/js'
 import { api, type Schemas } from '@/api/client'
 import { ifMatch } from '@/api/concurrency'
 import { ApiError, unwrap } from '@/api/errors'
@@ -25,26 +17,20 @@ import {
   roundCents,
   todayIso,
 } from '@/utils/format'
+import { amountInput, emptyAllocationLine, type AllocationLine } from '@/utils/allocation'
 import { cleanTags, correctionOf, isCorrection, recentShortcuts, type Correction } from '@/utils/learning'
 import { netCostText } from '@/utils/reconciliation'
 import { categoryKindTitle, paymentMethods, type PaymentMethod } from '@/utils/labels'
 import { required } from '@/utils/rules'
 import { authorText } from '@/utils/users'
+import SplitLinesEditor from '@/components/SplitLinesEditor.vue'
 import TransactionAttachments from '@/components/TransactionAttachments.vue'
 import TransactionHistory from '@/components/TransactionHistory.vue'
 import { useAuthStore } from '@/stores/auth'
 
 type Kind = 'expense' | 'income' | 'transfer'
-interface Line {
-  categoryId: string | null
-  amount: string
-  memo: string
-  tags: string[]
-  /** Dépense que cette ligne rembourse (B11) : un virement de la CPAM peut en couvrir plusieurs. */
-  reimbursesId: string | null
-}
-
-const emptyLine = (): Line => ({ categoryId: null, amount: '', memo: '', tags: [], reimbursesId: null })
+type Line = AllocationLine
+const emptyLine = emptyAllocationLine
 
 const LAST_ACCOUNT_KEY = 'hb.lastAccountId'
 
@@ -64,6 +50,8 @@ const notes = ref('')
 const isCleared = ref(false)
 const split = ref(false)
 const lines = ref<Line[]>([emptyLine()])
+/** Montant total d'une opération ventilée, saisi avant de répartir. */
+const splitTotal = ref('')
 const transferCategoryId = ref<string | null>(null)
 /** Mode de paiement (B14) et numéro du chèque (B15). */
 const paymentMethod = ref<PaymentMethod | null>(null)
@@ -116,7 +104,7 @@ const linksChanged = computed(() => {
   const t = source.value
   if (!t) return false
   const before = t.lines.map((l) => l.reimbursesId ?? null)
-  const after = lines.value.map((l) => l.reimbursesId)
+  const after = lines.value.map((l) => l.reimbursesId ?? null)
   return (
     before.length !== after.length ||
     before.some((id, i) => id !== after[i]) ||
@@ -161,10 +149,6 @@ const savingsCategories = computed(() =>
   reference.categories
     .filter((c) => c.kind === 'Savings' && !c.isArchived)
     .map((c) => ({ value: c.id, title: reference.categoryLabel(c.id) })),
-)
-
-const total = computed(() =>
-  roundCents(lines.value.reduce((sum, l) => sum + (parseAmount(l.amount) ?? 0), 0)),
 )
 
 const amountRule = (v: string) => {
@@ -230,6 +214,7 @@ async function reset() {
     isCleared.value = false
     split.value = false
     lines.value = [emptyLine()]
+    splitTotal.value = ''
     transferCategoryId.value = null
     return
   }
@@ -268,6 +253,7 @@ async function reset() {
     reimbursesId: duplicate ? null : (l.reimbursesId ?? null),
   }))
   split.value = t.lines.length > 1
+  splitTotal.value = amountInput(t.amount * s)
   referenceMonth.value = duplicate ? '' : (t.referenceMonth?.slice(0, 7) ?? '')
   // Une copie garde le mode, pas le numéro : un chèque ne sert qu'une fois.
   paymentMethod.value = t.paymentMethod ?? null
@@ -320,7 +306,7 @@ async function saveLinks(id: string) {
       body: {
         reimbursesId: null,
         advanceId: advanceId.value,
-        lineReimbursesIds: lines.value.map((l) => l.reimbursesId),
+        lineReimbursesIds: lines.value.map((l) => l.reimbursesId ?? null),
       },
     }),
   )
@@ -384,14 +370,14 @@ function searchPayees(text: string | null) {
   }, 200)
 }
 
+/** Le montant saisi devient le total à répartir ; sans ventilation, le total revient sur une seule ligne. */
 function toggleSplit() {
   split.value = !split.value
-  if (split.value && lines.value.length === 1) {
-    lines.value.push(emptyLine())
-  } else if (!split.value) {
-    lines.value = [
-      { ...lines.value[0]!, amount: total.value ? amountText(total.value) : lines.value[0]!.amount },
-    ]
+  if (split.value) {
+    splitTotal.value = lines.value[0]!.amount
+    if (lines.value.length === 1) lines.value.push(emptyLine())
+  } else {
+    lines.value = [{ ...lines.value[0]!, amount: splitTotal.value || lines.value[0]!.amount }]
   }
 }
 
@@ -689,7 +675,15 @@ async function remove() {
                   v-autofocus
                   :rules="kind === 'transfer' ? [amountRule, positiveRule] : [amountRule]"
                 />
-                <v-text-field v-else :model-value="formatAmount(total)" label="Montant total" readonly />
+                <v-text-field
+                  v-else
+                  v-model="splitTotal"
+                  label="Montant total"
+                  suffix="€"
+                  inputmode="decimal"
+                  :rules="[amountRule]"
+                  data-testid="split-total"
+                />
               </v-col>
               <v-col cols="12" sm="6">
                 <v-text-field v-model="date" label="Date" type="date" :rules="[required]" />
@@ -794,73 +788,14 @@ async function remove() {
                 :delimiters="[',']"
               />
 
-              <v-card v-else variant="outlined" class="mb-4 pa-2">
-                <div class="text-subtitle-2 mb-2 px-1">Ventilation</div>
-                <v-row v-for="(line, index) in lines" :key="index" dense align="center">
-                  <v-col cols="12" sm="6">
-                    <v-autocomplete
-                      v-model="line.categoryId"
-                      :items="categoryItems"
-                      :label="`Catégorie ${index + 1}`"
-                      density="compact"
-                      hide-details="auto"
-                      clearable
-                    />
-                  </v-col>
-                  <v-col cols="5" sm="3">
-                    <v-text-field
-                      v-model="line.amount"
-                      label="Montant"
-                      suffix="€"
-                      inputmode="decimal"
-                      density="compact"
-                      hide-details="auto"
-                      :rules="[amountRule]"
-                    />
-                  </v-col>
-                  <v-col cols="5" sm="2">
-                    <v-text-field
-                      v-model="line.memo"
-                      label="Note"
-                      density="compact"
-                      hide-details
-                      maxlength="200"
-                    />
-                  </v-col>
-                  <v-col cols="2" sm="1" class="text-right">
-                    <v-btn
-                      :icon="mdiDeleteOutline"
-                      variant="text"
-                      size="small"
-                      :disabled="lines.length <= 1"
-                      :aria-label="`Retirer la ligne ${index + 1}`"
-                      @click="lines.splice(index, 1)"
-                    />
-                  </v-col>
-                  <v-col cols="12" class="pb-3">
-                    <v-combobox
-                      v-model="line.tags"
-                      :items="tagItems"
-                      :label="`Tags ${index + 1}`"
-                      density="compact"
-                      hide-details
-                      multiple
-                      chips
-                      closable-chips
-                      :delimiters="[',']"
-                    />
-                  </v-col>
-                </v-row>
-                <v-btn
-                  :prepend-icon="mdiPlus"
-                  variant="text"
-                  size="small"
-                  class="mt-2"
-                  @click="lines.push(emptyLine())"
-                >
-                  Ajouter une ligne
-                </v-btn>
-              </v-card>
+              <SplitLinesEditor
+                v-else
+                v-model="lines"
+                :total="splitTotal"
+                :category-items="categoryItems"
+                :tag-items="tagItems"
+                :amount-rule="amountRule"
+              />
 
               <v-btn
                 :prepend-icon="mdiCallSplit"

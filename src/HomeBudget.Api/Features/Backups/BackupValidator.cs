@@ -335,6 +335,7 @@ public static class BackupValidator
             }
         }
 
+        var recurrenceLineIds = new HashSet<Guid>();
         foreach (var r in recurrences.OfType<BackupRecurrence>())
         {
             var where = $"Récurrence {r.Id}";
@@ -362,6 +363,7 @@ public static class BackupValidator
                 errors.Add($"{where} : intervalle ou nombre d'échéances invalide.");
             }
             Audit(where, r.Audit, errors);
+            RecurrenceLines(where, r, categoryIds, recurrenceLineIds, errors);
         }
 
         var periodCalculator = new PeriodCalculator(Domain.Settings.PeriodMode.Calendar, 1);
@@ -810,6 +812,34 @@ public static class BackupValidator
             return false;
         }
         return true;
+    }
+
+    /// <summary>Ventilation d'une récurrence (E11) : aucune, ou de 2 à 50 lignes dont la somme vaut son montant, jamais sur un virement.</summary>
+    private static void RecurrenceLines(string where, BackupRecurrence r, HashSet<Guid> categoryIds, HashSet<Guid> lineIds, Errors errors)
+    {
+        if (r.Lines is not { Count: > 0 } lines)
+        {
+            return;
+        }
+        if (lines.Count is < 2 or > Recurrences.RecurrenceRequest.MaxLines || lines.Contains(null) || r.ToAccountId is not null || r.CategoryId is not null)
+        {
+            errors.Add($"{where} : ventilation invalide.");
+            return;
+        }
+        foreach (var line in lines.OfType<BackupRecurrenceLine>())
+        {
+            if (line.Id == Guid.Empty || !lineIds.Add(line.Id))
+            {
+                errors.Add($"{where} : identifiant de ligne vide ou en double ({line.Id}).");
+            }
+            OptionalReference(where, "catégorie", line.CategoryId, categoryIds, errors);
+            Amount(where, line.Amount, errors);
+            Text(where, "mémo", line.Memo, 200, required: false, errors);
+        }
+        if (lines.OfType<BackupRecurrenceLine>().Sum(l => l.Amount) != r.Amount)
+        {
+            errors.Add($"{where} : la ventilation ne correspond pas au montant.");
+        }
     }
 
     private static void Amount(string where, decimal amount, Errors errors)

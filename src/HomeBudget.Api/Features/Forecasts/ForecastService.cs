@@ -189,14 +189,19 @@ public sealed class ForecastService(AppDbContext db, TimeProvider clock, IBudget
                     continue;
                 }
                 var target = result[index];
-                var outflow = recurrence.ToAccountId is null ? recurrence.Amount : -recurrence.Amount;
-                if (recurrence.CategoryId is { } categoryId)
+                var sign = recurrence.ToAccountId is null ? 1 : -1;
+                // Une récurrence ventilée (E11) compte pour chacune de ses lignes.
+                foreach (var part in recurrence.Allocate(recurrence.Amount))
                 {
-                    target.ByCategory[categoryId] = target.ByCategory.GetValueOrDefault(categoryId) + outflow;
-                }
-                if (accountIds.Contains(recurrence.AccountId))
-                {
-                    target.Movements.Add(new ForecastMovement(occurrence.Date, outflow, recurrence.CategoryId));
+                    var outflow = sign * part.Amount;
+                    if (part.CategoryId is { } categoryId)
+                    {
+                        target.ByCategory[categoryId] = target.ByCategory.GetValueOrDefault(categoryId) + outflow;
+                    }
+                    if (accountIds.Contains(recurrence.AccountId))
+                    {
+                        target.Movements.Add(new ForecastMovement(occurrence.Date, outflow, part.CategoryId));
+                    }
                 }
                 if (recurrence.ToAccountId is { } toAccountId && accountIds.Contains(toAccountId))
                 {

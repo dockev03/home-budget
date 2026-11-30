@@ -11645,6 +11645,47 @@
                 "$ref": "#/components/schemas/PaymentMethod"
               }
             ]
+          },
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/BackupRecurrenceLine"
+            }
+          }
+        }
+      },
+      "BackupRecurrenceLine": {
+        "required": [
+          "id",
+          "categoryId",
+          "amount",
+          "memo"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "categoryId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "memo": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -16469,7 +16510,8 @@
           "categoryId",
           "amount",
           "scheduledDate",
-          "dueDate"
+          "dueDate",
+          "lines"
         ],
         "type": "object",
         "properties": {
@@ -16519,6 +16561,12 @@
           "dueDate": {
             "type": "string",
             "format": "date"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecurrenceLineDto"
+            }
           }
         }
       },
@@ -17054,7 +17102,8 @@
           "version",
           "isSubscription",
           "businessDayShift",
-          "paymentMethod"
+          "paymentMethod",
+          "lines"
         ],
         "type": "object",
         "properties": {
@@ -17177,6 +17226,12 @@
                 "$ref": "#/components/schemas/PaymentMethod"
               }
             ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecurrenceLineDto"
+            }
           }
         }
       },
@@ -17186,6 +17241,64 @@
           "OnDate",
           "AfterCount"
         ]
+      },
+      "RecurrenceLineDto": {
+        "required": [
+          "categoryId",
+          "amount",
+          "memo"
+        ],
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "memo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "RecurrenceLineRequest": {
+        "required": [
+          "categoryId",
+          "amount",
+          "memo"
+        ],
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "amount": {
+            "maximum": 999999999,
+            "minimum": -999999999,
+            "type": "number",
+            "format": "double"
+          },
+          "memo": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "RecurrenceMode": {
         "enum": [
@@ -17327,6 +17440,16 @@
                 "$ref": "#/components/schemas/PaymentMethod"
               }
             ]
+          },
+          "lines": {
+            "maxItems": 50,
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RecurrenceLineRequest"
+            }
           }
         }
       },
@@ -18762,7 +18885,8 @@
           "interval",
           "nextDate",
           "monthlyCost",
-          "annualCost"
+          "annualCost",
+          "lines"
         ],
         "type": "object",
         "properties": {
@@ -18815,6 +18939,12 @@
           "annualCost": {
             "type": "number",
             "format": "double"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecurrenceLineDto"
+            }
           }
         }
       },

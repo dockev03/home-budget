@@ -64,6 +64,24 @@ public sealed class BackupRestoreTests
         var recurrence = await admin.CreateAsync("/api/recurrences", box);
         (await admin.PutAsync($"/api/recurrences/{recurrence.GetProperty("id").GetGuid()}", box with { businessDayShift = "Next" }, recurrence.Version()))
             .EnsureSuccessStatusCode();
+        // Récurrence ventilée (E11), à venir : aucune échéance ni opération.
+        await admin.CreateAsync("/api/recurrences", new
+        {
+            label = "Mutuelle",
+            accountId = checking,
+            amount = -90m,
+            mode = "ToValidate",
+            startDate = TestScenario.Iso(TestScenario.Today.AddDays(10)),
+            unit = "Month",
+            interval = 1,
+            end = "Never",
+            isInstallment = false,
+            lines = new[]
+            {
+                new { categoryId = groceries, amount = -60m, memo = (string?)"Adultes" },
+                new { categoryId = cinema, amount = -30m, memo = (string?)null },
+            },
+        });
         var ofx = "<OFX><BANKTRANLIST><STMTTRN><DTPOSTED>" + TestScenario.Today.AddDays(-1).ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture)
             + "<TRNAMT>-12.34<FITID>F1<NAME>ACHAT CB BOULANGERIE</STMTTRN></BANKTRANLIST></OFX>";
         var content = Convert.ToBase64String(Encoding.ASCII.GetBytes(ofx));
@@ -259,7 +277,7 @@ public sealed class BackupRestoreTests
 
         var document = JsonNode.Parse(backup)!;
         document["format"]!.GetValue<string>().ShouldBe("home-budget-backup");
-        document["formatVersion"]!.GetValue<int>().ShouldBe(16);
+        document["formatVersion"]!.GetValue<int>().ShouldBe(17);
         document["cardStatements"]!.AsArray().Count(s => s!["amount"]!.GetValue<decimal>() == 42.5m).ShouldBe(1);
         document["accounts"]!.AsArray().Count(a => a!["debitAccountId"] is not null && a["cardDebitDay"]!.GetValue<int>() == 5).ShouldBe(1);
         document["savingsRates"]!.AsArray().Select(r => r!["annualRate"]!.GetValue<decimal>()).Order().ShouldBe([1.5m, 1.6125m]);
@@ -305,6 +323,9 @@ public sealed class BackupRestoreTests
         document["transactions"]!.AsArray().Count(t => t!["checkNumber"]?.GetValue<string>() == "0001234" && t["paymentMethod"]!.GetValue<string>() == "Check").ShouldBe(1);
         document["recurrences"]![0]!["paymentMethod"]!.GetValue<string>().ShouldBe("DirectDebit");
         document["recurrences"]![0]!["isSubscription"]!.GetValue<bool>().ShouldBeTrue();
+        var split = document["recurrences"]![1]!["lines"]!.AsArray();
+        split.Select(l => l!["amount"]!.GetValue<decimal>()).ShouldBe([-60m, -30m]);
+        split[0]!["memo"]!.GetValue<string>().ShouldBe("Adultes");
         document["tags"]!.AsArray().Count.ShouldBe(2);
         document["labelRules"]!.AsArray().ShouldHaveSingleItem()!["key"]!.GetValue<string>().ShouldBe("BOULANGERIE");
         document["importBatches"]!.AsArray().Count.ShouldBe(1);
@@ -395,13 +416,13 @@ public sealed class BackupRestoreTests
     }
 
     [Fact]
-    public async Task Version_15_backup_link_of_the_transaction_is_carried_onto_its_lines()
+    public async Task Version_16_backup_link_of_the_transaction_is_carried_onto_its_lines()
     {
         await using var factory = new HomeBudgetFactory();
         var admin = await factory.CreateAdminClientAsync();
         await SeedAsync(admin);
         var node = JsonNode.Parse(await ExportAsync(admin))!.AsObject();
-        node["formatVersion"] = 15;
+        node["formatVersion"] = 16;
         var linked = node["transactions"]!.AsArray().Single(t => t!["reimbursesId"] is not null)!;
         var expenseId = linked["reimbursesId"]!.GetValue<Guid>();
         foreach (var line in linked["lines"]!.AsArray())

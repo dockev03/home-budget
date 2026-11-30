@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace HomeBudget.Api.Infrastructure.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261130143512_LineReimbursements")]
-    partial class LineReimbursements
+    [Migration("20261130134841_RecurrenceLines")]
+    partial class RecurrenceLines
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1335,6 +1335,36 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                     b.ToTable("Recurrences");
                 });
 
+            modelBuilder.Entity("HomeBudget.Api.Domain.Recurrences.RecurrenceLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Memo")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("RecurrenceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("RecurrenceId");
+
+                    b.ToTable("RecurrenceLines");
+                });
+
             modelBuilder.Entity("HomeBudget.Api.Domain.Recurrences.RecurrenceOccurrence", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1956,9 +1986,6 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
-                    b.Property<Guid?>("ReimbursesId")
-                        .HasColumnType("TEXT");
-
                     b.Property<int>("SortOrder")
                         .HasColumnType("INTEGER");
 
@@ -1968,8 +1995,6 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
-
-                    b.HasIndex("ReimbursesId");
 
                     b.HasIndex("TransactionId");
 
@@ -2527,6 +2552,20 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("HomeBudget.Api.Domain.Recurrences.RecurrenceLine", b =>
+                {
+                    b.HasOne("HomeBudget.Api.Domain.Categories.Category", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("HomeBudget.Api.Domain.Recurrences.Recurrence", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("RecurrenceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("HomeBudget.Api.Domain.Recurrences.RecurrenceOccurrence", b =>
                 {
                     b.HasOne("HomeBudget.Api.Domain.Recurrences.Recurrence", null)
@@ -2647,11 +2686,6 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("HomeBudget.Api.Domain.Transactions.Transaction", null)
-                        .WithMany()
-                        .HasForeignKey("ReimbursesId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
-                    b.HasOne("HomeBudget.Api.Domain.Transactions.Transaction", null)
                         .WithMany("Lines")
                         .HasForeignKey("TransactionId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2744,6 +2778,8 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("HomeBudget.Api.Domain.Recurrences.Recurrence", b =>
                 {
+                    b.Navigation("Lines");
+
                     b.Navigation("Occurrences");
                 });
 

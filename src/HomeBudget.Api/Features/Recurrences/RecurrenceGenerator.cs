@@ -102,7 +102,9 @@ public sealed partial class RecurrenceGenerator(AppDbContext db, TimeProvider cl
                 Notes = recurrence.Notes,
                 PaymentMethod = recurrence.PaymentMethod,
             };
-            transaction.SetLines([new TransactionLine { CategoryId = recurrence.CategoryId, Amount = amount }]);
+            // Ventilation (E11) ajustée au prorata si le montant confirmé diffère du montant prévu.
+            transaction.SetLines(recurrence.Allocate(amount)
+                .Select(a => new TransactionLine { CategoryId = a.CategoryId, Amount = a.Amount, Memo = a.Memo }));
             db.Transactions.Add(transaction);
             return transaction;
         }

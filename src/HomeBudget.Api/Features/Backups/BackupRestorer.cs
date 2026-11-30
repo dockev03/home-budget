@@ -82,7 +82,8 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
             [.. recurrences.Select(r => new BackupRecurrence(
                 r.Id, r.Label, r.AccountId, r.ToAccountId, r.PayeeId, r.CategoryId, r.Amount, r.Notes, r.Mode, r.StartDate,
                 r.Unit, r.Interval, r.End, r.EndDate, r.Count, r.IsInstallment, r.GenerateFrom, AuditOf(r), r.Tolerance, r.ToleranceUnit, r.IsSubscription, r.BusinessDayShift,
-                r.PaymentMethod))],
+                r.PaymentMethod,
+                [.. r.Lines.OrderBy(l => l.SortOrder).Select(l => new BackupRecurrenceLine(l.Id, l.CategoryId, l.Amount, l.Memo))]))],
             [.. occurrences.Select(o => new BackupOccurrence(
                 o.Id, o.RecurrenceId, o.Index, o.ScheduledDate, o.DueDate, o.Status, o.TransactionId, AuditOf(o), o.ExpectedAmount))],
             [.. profiles.Select(p => new BackupImportProfile(
@@ -169,6 +170,7 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
         await db.Provisions.ExecuteDeleteAsync(ct);
         // Règles et tags sont remplacés quelle que soit la version : une sauvegarde v1 ou v2 n'en contient pas.
         await db.LabelRules.ExecuteDeleteAsync(ct);
+        await db.RecurrenceLines.ExecuteDeleteAsync(ct);
         await db.Recurrences.ExecuteDeleteAsync(ct);
         await db.TransactionLines.ExecuteDeleteAsync(ct);
         await db.Transactions.ExecuteDeleteAsync(ct);
@@ -365,7 +367,7 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
 
         foreach (var r in document.Recurrences!.OfType<BackupRecurrence>())
         {
-            db.Recurrences.Add(Stamp(new Recurrence
+            var recurrence = new Recurrence
             {
                 Id = r.Id,
                 Label = r.Label!,
@@ -389,7 +391,17 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
                 IsSubscription = r.IsSubscription,
                 BusinessDayShift = r.BusinessDayShift,
                 PaymentMethod = r.ToAccountId is null ? r.PaymentMethod : null,
-            }, r.Audit));
+            };
+            // Ventilation (E11) : absente des sauvegardes antérieures à la v16.
+            recurrence.SetLines((r.Lines ?? []).OfType<BackupRecurrenceLine>().Select(l => new RecurrenceLine
+            {
+                Id = l.Id,
+                RecurrenceId = r.Id,
+                CategoryId = l.CategoryId,
+                Amount = l.Amount,
+                Memo = l.Memo,
+            }));
+            db.Recurrences.Add(Stamp(recurrence, r.Audit));
         }
 
         var recurrenceAmounts = document.Recurrences!.OfType<BackupRecurrence>().GroupBy(r => r.Id).ToDictionary(g => g.Key, g => (decimal?)g.First().Amount);

@@ -101,6 +101,11 @@ public static class RecurrenceEndpoints
         }
         var previousRule = recurrence.Rule;
         await ApplyAsync(recurrence, request, db);
+        // Une ventilation modifiée seule doit aussi faire avancer la version (concurrence optimiste).
+        if (db.ChangeTracker.Entries<RecurrenceLine>().Any(e => e.State is EntityState.Added or EntityState.Deleted))
+        {
+            db.Entry(recurrence).Property(r => r.UpdatedAt).IsModified = true;
+        }
         // Une nouvelle règle ne s'applique qu'à partir d'aujourd'hui : le passé n'est pas recalculé.
         var today = Balances.Today(clock);
         if (recurrence.Rule != previousRule && recurrence.GenerateFrom < today)
@@ -151,7 +156,8 @@ public static class RecurrenceEndpoints
                 r.Recurrence.CategoryId,
                 r.Recurrence.Amount,
                 r.Occurrence.ScheduledDate,
-                r.Occurrence.DueDate))
+                r.Occurrence.DueDate,
+                r.Recurrence.ToDtos()))
             .ToList());
     }
 
@@ -279,7 +285,12 @@ public static class RecurrenceEndpoints
         {
             TransactionValidation.CheckPaymentMethod(request.PaymentMethod, null, errors);
         }
-        if (request.CategoryId is { } categoryId)
+        var lines = request.Lines ?? [];
+        if (lines.Count > 0)
+        {
+            await CheckLinesAsync(request, lines, isTransfer, db, errors);
+        }
+        else if (request.CategoryId is { } categoryId)
         {
             var categories = await TransactionValidation.LoadCategoriesAsync(db, [categoryId]);
             if (!categories.TryGetValue(categoryId, out var category))
@@ -292,6 +303,48 @@ public static class RecurrenceEndpoints
             }
         }
         return errors.Count == 0 ? null : TypedResults.ValidationProblem(errors);
+    }
+
+    /// <summary>Ventilation (E11) : deux lignes au moins, non nulles, dont la somme vaut le montant de la récurrence.</summary>
+    private static async Task CheckLinesAsync(
+        RecurrenceRequest request, IReadOnlyList<RecurrenceLineRequest> lines, bool isTransfer, AppDbContext db, Dictionary<string, string[]> errors)
+    {
+        if (isTransfer)
+        {
+            errors["lines"] = ["Un virement ne se ventile pas."];
+            return;
+        }
+        if (lines.Count < 2)
+        {
+            errors["lines"] = ["Une ventilation compte au moins deux lignes."];
+            return;
+        }
+        if (request.CategoryId is not null)
+        {
+            errors["categoryId"] = ["Une récurrence ventilée porte ses catégories sur ses lignes."];
+        }
+        var categories = await TransactionValidation.LoadCategoriesAsync(db, lines.Select(l => l.CategoryId));
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            if (line.Amount == 0)
+            {
+                errors[$"lines[{i}].amount"] = ["Le montant ne peut pas être nul."];
+            }
+            else if (!TransactionValidation.HasCents(line.Amount))
+            {
+                errors[$"lines[{i}].amount"] = ["Le montant a au plus 2 décimales."];
+            }
+            if (line.CategoryId is { } id && !categories.ContainsKey(id))
+            {
+                errors[$"lines[{i}].categoryId"] = ["Catégorie introuvable."];
+            }
+        }
+        var total = lines.Sum(l => l.Amount);
+        if (total != request.Amount)
+        {
+            errors["lines"] = [$"La ventilation ({total:0.00} €) ne correspond pas au montant ({request.Amount:0.00} €)."];
+        }
     }
 
     private static void CheckAmount(decimal amount, bool isTransfer, string field, Dictionary<string, string[]> errors)
@@ -318,6 +371,17 @@ public static class RecurrenceEndpoints
         recurrence.PayeeId = request.ToAccountId is null ? (await PayeeEndpoints.FindOrCreateAsync(db, request.PayeeName))?.Id : null;
         recurrence.CategoryId = request.CategoryId;
         recurrence.Amount = request.Amount;
+        var lines = request.ToAccountId is null ? request.Lines ?? [] : [];
+        if (lines.Count > 0 || recurrence.IsSplit)
+        {
+            recurrence.SetLines(lines.Select(l => new RecurrenceLine
+            {
+                RecurrenceId = recurrence.Id,
+                CategoryId = l.CategoryId,
+                Amount = l.Amount,
+                Memo = string.IsNullOrWhiteSpace(l.Memo) ? null : l.Memo.Trim(),
+            }));
+        }
         recurrence.Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
         recurrence.Mode = request.Mode;
         recurrence.StartDate = request.StartDate;
@@ -361,7 +425,8 @@ public static class RecurrenceEndpoints
                 r.Version,
                 r.IsSubscription,
                 r.BusinessDayShift,
-                r.PaymentMethod);
+                r.PaymentMethod,
+                r.ToDtos());
         })];
     }
 }

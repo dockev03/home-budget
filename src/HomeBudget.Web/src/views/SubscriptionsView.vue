@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { allocationLabel } from '@/utils/allocation'
 import { onMounted, ref } from 'vue'
 import { api, type Schemas } from '@/api/client'
 import { ApiError, unwrap } from '@/api/errors'
@@ -50,7 +51,7 @@ onMounted(async () => {
           v-for="s in data.items"
           :key="s.recurrenceId"
           :title="s.payeeName ?? s.label"
-          :subtitle="`${describeFrequency(s.unit, s.interval)} · ${formatAmount(Math.abs(s.amount))}${s.nextDate ? ` · prochaine le ${formatDate(s.nextDate)}` : ''} · ${reference.categoryLabel(s.categoryId)}`"
+          :subtitle="`${describeFrequency(s.unit, s.interval)} · ${formatAmount(Math.abs(s.amount))}${s.nextDate ? ` · prochaine le ${formatDate(s.nextDate)}` : ''} · ${allocationLabel(s.categoryId, s.lines, reference.categoryLabel)}`"
         >
           <template #append>
             <div class="text-right">

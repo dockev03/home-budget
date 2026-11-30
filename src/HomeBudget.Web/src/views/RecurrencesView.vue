@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { allocationLabel } from '@/utils/allocation'
 import { computed, onMounted, ref } from 'vue'
 import { mdiAlertCircleOutline, mdiPlus, mdiSwapHorizontal } from '@mdi/js'
 import { api, type Schemas } from '@/api/client'
@@ -36,7 +37,7 @@ function summary(r: Recurrence): string {
     describeFrequency(r.unit, r.interval),
     describeEnd(r.end, r.endDate, r.count),
     `${account}${target}`,
-    r.toAccountId ? null : reference.categoryLabel(r.categoryId),
+    r.toAccountId ? null : allocationLabel(r.categoryId, r.lines, reference.categoryLabel),
   ]
     .filter(Boolean)
     .join(' · ')

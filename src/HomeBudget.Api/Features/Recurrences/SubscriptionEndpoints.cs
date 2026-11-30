@@ -22,6 +22,7 @@ public static class SubscriptionEndpoints
     /// <param name="Amount">Montant d'une échéance (négatif pour une dépense).</param>
     /// <param name="MonthlyCost">Coût mensuel moyen, en positif pour une dépense.</param>
     /// <param name="AnnualCost">Coût annuel, en positif pour une dépense.</param>
+    /// <param name="Lines">Ventilation (E11) ; vide si l'abonnement porte une seule catégorie.</param>
     public sealed record SubscriptionDto(
         Guid RecurrenceId,
         string Label,
@@ -33,7 +34,8 @@ public static class SubscriptionEndpoints
         int Interval,
         DateOnly? NextDate,
         decimal MonthlyCost,
-        decimal AnnualCost);
+        decimal AnnualCost,
+        IReadOnlyList<RecurrenceLineDto> Lines);
 
     public sealed record SubscriptionsDto(decimal MonthlyTotal, decimal AnnualTotal, List<SubscriptionDto> Items);
 
@@ -60,7 +62,8 @@ public static class SubscriptionEndpoints
                 x.Recurrence.Interval,
                 x.Next[0].Date,
                 SubscriptionCost.Monthly(-x.Recurrence.Amount, x.Recurrence.Unit, x.Recurrence.Interval),
-                SubscriptionCost.Annual(-x.Recurrence.Amount, x.Recurrence.Unit, x.Recurrence.Interval)))
+                SubscriptionCost.Annual(-x.Recurrence.Amount, x.Recurrence.Unit, x.Recurrence.Interval),
+                x.Recurrence.ToDtos()))
             .OrderByDescending(s => s.MonthlyCost).ThenBy(s => s.Label)
             .ToList();
         return TypedResults.Ok(new SubscriptionsDto(items.Sum(s => s.MonthlyCost), items.Sum(s => s.AnnualCost), items));

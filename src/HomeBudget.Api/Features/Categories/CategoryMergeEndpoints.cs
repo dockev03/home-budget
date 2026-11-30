@@ -79,6 +79,8 @@ public static partial class CategoryMergeEndpoints
             .ExecuteUpdateAsync(s => s.SetProperty(l => l.CategoryId, targetId), ct);
         await db.Recurrences.Where(r => r.CategoryId == id)
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.CategoryId, targetId), ct);
+        await db.RecurrenceLines.Where(l => l.CategoryId == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(l => l.CategoryId, targetId), ct);
         await db.LabelRules.Where(r => r.CategoryId == id)
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.CategoryId, targetId), ct);
         await db.Categories.Where(c => c.ParentId == id)
@@ -159,7 +161,7 @@ public static partial class CategoryMergeEndpoints
             target.Id,
             target.Name,
             await db.TransactionLines.CountAsync(l => l.CategoryId == source.Id, ct),
-            await db.Recurrences.CountAsync(r => r.CategoryId == source.Id, ct),
+            await db.Recurrences.CountAsync(r => r.CategoryId == source.Id || r.Lines.Any(l => l.CategoryId == source.Id), ct),
             await db.LabelRules.CountAsync(r => r.CategoryId == source.Id, ct),
             await db.Categories.CountAsync(c => c.ParentId == source.Id, ct),
             sourceBudget && !targetBudget,

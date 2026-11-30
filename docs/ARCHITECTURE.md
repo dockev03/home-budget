@@ -159,7 +159,8 @@ Recurrence                 Id, AccountId, Label, PayeeId?, Frequency{Day,Week,Mo
                            StartDate, EndDate?, MaxOccurrences?, Mode{Auto,Confirm}, Tolerance,
                            BusinessDay{None,Next,Previous}, IsSubscription, TransferAccountId?, IsActive,
                            PaymentMethod? (B14, copié sur les opérations générées ; jamais pour un virement)
-RecurrenceLine             RecurrenceId, CategoryId, Amount
+RecurrenceLine             Id, RecurrenceId, CategoryId?, Amount, Memo, SortOrder   (E11 : ventilation, 2 lignes
+                           au moins, somme = montant ; aucune si la récurrence porte une seule CategoryId)
 RecurrenceOccurrence       RecurrenceId, Date, State{Generated,Skipped,Matched}, TransactionId?,
                            ExpectedAmount? (P1 : montant de la récurrence figé au traitement de l'échéance)
 

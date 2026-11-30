@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { allocationLabel } from '@/utils/allocation'
 import { onMounted, ref } from 'vue'
 import { mdiCalendarArrowRight, mdiCheck, mdiDebugStepOver } from '@mdi/js'
 import { api, type Schemas } from '@/api/client'
@@ -119,7 +120,9 @@ onMounted(async () => {
         <template v-if="p.dueDate !== p.scheduledDate"> · reportée au {{ formatDate(p.dueDate) }}</template>
         · {{ account(p) }}
         <template v-if="p.payeeName"> · {{ p.payeeName }}</template>
-        <template v-if="!p.toAccountId"> · {{ reference.categoryLabel(p.categoryId) }}</template>
+        <template v-if="!p.toAccountId">
+          · {{ allocationLabel(p.categoryId, p.lines, reference.categoryLabel) }}</template
+        >
       </v-card-subtitle>
     </v-card-item>
 

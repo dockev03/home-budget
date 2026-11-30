@@ -104,6 +104,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
 
     public DbSet<Recurrence> Recurrences => Set<Recurrence>();
 
+    public DbSet<RecurrenceLine> RecurrenceLines => Set<RecurrenceLine>();
+
     public DbSet<RecurrenceOccurrence> RecurrenceOccurrences => Set<RecurrenceOccurrence>();
 
     public DbSet<ImportProfile> ImportProfiles => Set<ImportProfile>();
@@ -543,12 +545,23 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
             e.HasOne<Payee>().WithMany().HasForeignKey(r => r.PayeeId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Category>().WithMany().HasForeignKey(r => r.CategoryId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(r => r.Occurrences).WithOne().HasForeignKey(o => o.RecurrenceId).OnDelete(DeleteBehavior.Cascade);
+            // La ventilation (E11) est chargée avec la récurrence, et disparaît avec elle.
+            e.HasMany(r => r.Lines).WithOne().HasForeignKey(l => l.RecurrenceId).OnDelete(DeleteBehavior.Cascade);
+            e.Navigation(r => r.Lines).AutoInclude();
             e.Ignore(r => r.Rule);
+            e.Ignore(r => r.IsSplit);
             e.Ignore(r => r.States);
             e.Ignore(r => r.AmountTolerance);
             // Un virement récurrent vers un compte privé reste invisible des autres membres.
             e.HasQueryFilter(r => SeesAllAccounts
                 || (Accounts.Any(a => a.Id == r.AccountId) && (r.ToAccountId == null || Accounts.Any(a => a.Id == r.ToAccountId))));
+        });
+
+        builder.Entity<RecurrenceLine>(e =>
+        {
+            e.Property(l => l.Memo).HasMaxLength(200);
+            e.HasQueryFilter(l => SeesAllAccounts || Recurrences.Any(r => r.Id == l.RecurrenceId));
+            e.HasOne<Category>().WithMany().HasForeignKey(l => l.CategoryId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<RecurrenceOccurrence>(e =>

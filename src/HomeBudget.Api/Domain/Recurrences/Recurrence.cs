@@ -69,11 +69,92 @@ public sealed class Recurrence : AuditableEntity
 
     public List<RecurrenceOccurrence> Occurrences { get; private set; } = [];
 
+    /// <summary>
+    /// Ventilation (E11) : au moins deux lignes dont la somme vaut <see cref="Amount"/> ; vide si la récurrence
+    /// porte une seule catégorie (<see cref="CategoryId"/>). Jamais pour un virement récurrent.
+    /// </summary>
+    public List<RecurrenceLine> Lines { get; private set; } = [];
+
+    public bool IsSplit => Lines.Count > 0;
+
+    /// <summary>Remplace la ventilation ; une liste vide la retire.</summary>
+    public void SetLines(IEnumerable<RecurrenceLine> lines)
+    {
+        Lines.Clear();
+        var order = 0;
+        foreach (var line in lines)
+        {
+            line.SortOrder = order++;
+            Lines.Add(line);
+        }
+        if (Lines.Count > 0)
+        {
+            CategoryId = null;
+        }
+    }
+
+    /// <summary>
+    /// Lignes d'une échéance d'un montant donné : la ventilation, ajustée au prorata si le montant diffère du montant
+    /// prévu (confirmation ajustée, rapprochement d'un import), l'arrondi au centime allant à la dernière ligne.
+    /// Sans ventilation, une seule ligne portant <see cref="CategoryId"/>.
+    /// </summary>
+    public IReadOnlyList<RecurrenceAllocation> Allocate(decimal amount)
+    {
+        if (!IsSplit)
+        {
+            return [new RecurrenceAllocation(CategoryId, amount, null)];
+        }
+        var lines = Lines.OrderBy(l => l.SortOrder).ToList();
+        var shares = Proration.Distribute([.. lines.Select(l => l.Amount)], Amount, amount);
+        return [.. lines.Select((l, i) => new RecurrenceAllocation(l.CategoryId, shares[i], l.Memo))];
+    }
+
     public RecurrenceRule Rule => new(StartDate, Unit, Interval, End, EndDate, Count, BusinessDayShift);
 
     public IReadOnlyCollection<OccurrenceState> States =>
         [.. Occurrences.Select(o => new OccurrenceState(o.ScheduledDate, o.Status, o.DueDate))];
 }
+
+/// <summary>Ligne de ventilation d'une récurrence (E11), comme une ligne d'opération (B5).</summary>
+public sealed class RecurrenceLine : Entity
+{
+    public Guid RecurrenceId { get; set; }
+
+    public Guid? CategoryId { get; set; }
+
+    /// <summary>Montant signé, du même signe que celui de la récurrence.</summary>
+    public decimal Amount { get; set; }
+
+    public string? Memo { get; set; }
+
+    public int SortOrder { get; set; }
+}
+
+/// <summary>Répartition au prorata (E11), au centime, l'arrondi allant à la dernière part.</summary>
+public static class Proration
+{
+    /// <summary>Répartit <paramref name="newTotal"/> selon les parts <paramref name="amounts"/>, dont la somme vaut <paramref name="total"/>.</summary>
+    public static decimal[] Distribute(IReadOnlyList<decimal> amounts, decimal total, decimal newTotal)
+    {
+        if (newTotal == total || total == 0 || amounts.Count == 0)
+        {
+            return [.. amounts];
+        }
+        var result = new decimal[amounts.Count];
+        var allocated = 0m;
+        for (var i = 0; i < amounts.Count; i++)
+        {
+            result[i] = i == amounts.Count - 1
+                ? newTotal - allocated
+                : Math.Round(amounts[i] * newTotal / total, 2, MidpointRounding.AwayFromZero);
+            allocated += result[i];
+        }
+        return result;
+    }
+}
+
+/// <summary>Part d'une échéance revenant à une catégorie.</summary>
+public readonly record struct RecurrenceAllocation(Guid? CategoryId, decimal Amount, string? Memo);
 
 /// <summary>
 /// Échéance traitée d'une récurrence. L'unicité (récurrence, date prévue) garantit qu'une échéance n'est

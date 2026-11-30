@@ -9,14 +9,15 @@ namespace HomeBudget.Api.Features.Recurrences;
 
 /// <summary>
 /// Budget Auto (D2) : somme signée des échéances prévues de la période, par catégorie. Les échéances sautées
-/// sont exclues ; un virement ne compte que s'il porte une catégorie (d'épargne), du côté de la sortie.
+/// sont exclues ; un virement ne compte que s'il porte une catégorie (d'épargne), du côté de la sortie. Une récurrence
+/// ventilée (E11) compte pour chacune de ses lignes.
 /// </summary>
 public sealed class RecurrenceBudgetSource(AppDbContext db) : IBudgetScheduleSource
 {
     public async Task<IReadOnlyDictionary<Guid, decimal>> GetScheduledSumsAsync(Period period, CancellationToken ct)
     {
         var recurrences = await db.Recurrences.AsNoTracking()
-            .Where(r => r.CategoryId != null && r.StartDate <= period.End)
+            .Where(r => (r.CategoryId != null || r.Lines.Any()) && r.StartDate <= period.End)
             .Include(r => r.Occurrences.Where(o => o.Status == OccurrenceStatus.Skipped))
             .ToListAsync(ct);
 
@@ -24,8 +25,14 @@ public sealed class RecurrenceBudgetSource(AppDbContext db) : IBudgetScheduleSou
         foreach (var recurrence in recurrences)
         {
             var count = RecurrenceSchedule.Planned(recurrence.Rule, recurrence.States, period.Start, period.End).Count;
-            var amount = recurrence.ToAccountId is null ? recurrence.Amount : -recurrence.Amount;
-            sums[recurrence.CategoryId!.Value] = sums.GetValueOrDefault(recurrence.CategoryId.Value) + count * amount;
+            var sign = recurrence.ToAccountId is null ? 1 : -1;
+            foreach (var part in recurrence.Allocate(recurrence.Amount))
+            {
+                if (part.CategoryId is { } categoryId)
+                {
+                    sums[categoryId] = sums.GetValueOrDefault(categoryId) + count * sign * part.Amount;
+                }
+            }
         }
         return sums;
     }

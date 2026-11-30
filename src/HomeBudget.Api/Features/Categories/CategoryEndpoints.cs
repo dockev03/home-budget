@@ -147,6 +147,7 @@ public static class CategoryEndpoints
         if (await db.Categories.AnyAsync(c => c.ParentId == id)
             || await db.TransactionLines.IgnoreQueryFilters().AnyAsync(l => l.CategoryId == id)
             || await db.Recurrences.IgnoreQueryFilters().AnyAsync(r => r.CategoryId == id)
+            || await db.RecurrenceLines.IgnoreQueryFilters().AnyAsync(l => l.CategoryId == id)
             || await db.Provisions.AnyAsync(p => p.CategoryId == id)
             || await db.SavingsGoals.IgnoreQueryFilters().AnyAsync(g => g.CategoryId == id))
         {

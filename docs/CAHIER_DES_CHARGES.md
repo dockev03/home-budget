@@ -123,6 +123,7 @@ Légende des lots (détail en §6) : **L1** = MVP cœur · **L2** = import et au
 | E8 | Calendrier des échéances de la période | L5 |
 | E9 | Report au jour ouvré (suivant ou précédent) si l'échéance tombe un week-end ou un jour férié français | L4 |
 | E10 | Vue « Abonnements » : total mensuel et annuel des récurrences marquées comme abonnement | L2 |
+| E11 | Ventilation d'une récurrence sur plusieurs catégories (pas pour un virement) ; un montant ajusté (E5) ou rapproché (E6) se répartit au prorata des lignes, l'arrondi au centime allant à la dernière | L2 |
 
 ### F. Prévision
 

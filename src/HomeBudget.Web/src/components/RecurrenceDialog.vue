@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
-import { mdiClose } from '@mdi/js'
+import { mdiCallSplit, mdiClose } from '@mdi/js'
 import { api, type Schemas } from '@/api/client'
 import { ifMatch } from '@/api/concurrency'
 import { ApiError, unwrap } from '@/api/errors'
 import { useReferenceStore } from '@/stores/reference'
+import SplitLinesEditor from '@/components/SplitLinesEditor.vue'
+import { amountInput, emptyAllocationLine, type AllocationLine } from '@/utils/allocation'
 import { parseAmount, roundCents, todayIso } from '@/utils/format'
 import { categoryKindTitle, paymentMethods, type PaymentMethod } from '@/utils/labels'
 import {
@@ -38,6 +40,9 @@ const accountId = ref<string | null>(null)
 const toAccountId = ref<string | null>(null)
 const payeeName = ref<string | null>(null)
 const categoryId = ref<string | null>(null)
+/** Ventilation sur plusieurs catégories (E11) ; jamais pour un virement. */
+const split = ref(false)
+const lines = ref<AllocationLine[]>([])
 const notes = ref('')
 const mode = ref<RecurrenceMode>('Automatic')
 const startDate = ref(todayIso())
@@ -74,7 +79,9 @@ const categoryItems = computed(() => {
   const preferred = kind.value === 'income' ? ['Income'] : ['Fixed', 'Variable', 'Savings']
   const rank = (k: string) => (preferred.includes(k) ? preferred.indexOf(k) : 10)
   return reference.categories
-    .filter((c) => !c.isArchived || c.id === categoryId.value)
+    .filter(
+      (c) => !c.isArchived || c.id === categoryId.value || lines.value.some((l) => l.categoryId === c.id),
+    )
     .filter((c) => kind.value !== 'transfer' || c.kind === 'Savings')
     .map((c) => ({ value: c.id, title: reference.categoryLabel(c.id), kind: c.kind }))
     .sort((a, b) => rank(a.kind) - rank(b.kind))
@@ -84,6 +91,12 @@ const amountRule = (v: string) => {
   const value = parseAmount(v)
   if (value === null) return 'Montant invalide (2 décimales au plus).'
   return value > 0 || 'Montant positif attendu.'
+}
+/** Une ligne de ventilation peut être de sens contraire (remise), jamais nulle. */
+const lineAmountRule = (v: string) => {
+  const value = parseAmount(v)
+  if (value === null) return 'Montant invalide (2 décimales au plus).'
+  return value !== 0 || 'Le montant ne peut pas être nul.'
 }
 const toleranceRule = (v: string) => {
   const value = parseAmount(v)
@@ -100,7 +113,10 @@ watch(isInstallment, (installment) => {
   if (installment) end.value = 'AfterCount'
 })
 watch(kind, (value) => {
-  if (value === 'transfer') payeeName.value = null
+  if (value === 'transfer') {
+    payeeName.value = null
+    split.value = false
+  }
   if (categoryId.value && !categoryItems.value.some((c) => c.value === categoryId.value)) {
     categoryId.value = null
   }
@@ -119,6 +135,8 @@ async function reset() {
     toAccountId.value = null
     payeeName.value = null
     categoryId.value = null
+    split.value = false
+    lines.value = []
     notes.value = ''
     mode.value = 'Automatic'
     startDate.value = todayIso()
@@ -142,6 +160,15 @@ async function reset() {
   toAccountId.value = r.toAccountId
   payeeName.value = r.payeeName
   categoryId.value = r.categoryId
+  // Montants affichés dans le sens de la récurrence : une ligne de sens contraire reste négative.
+  const sign = r.amount > 0 ? 1 : -1
+  lines.value = r.lines.map((l) => ({
+    ...emptyAllocationLine(),
+    categoryId: l.categoryId,
+    amount: amountInput(l.amount * sign),
+    memo: l.memo ?? '',
+  }))
+  split.value = lines.value.length > 0
   notes.value = r.notes ?? ''
   mode.value = r.mode
   startDate.value = r.startDate
@@ -173,18 +200,39 @@ function searchPayees(text: string | null) {
   }, 200)
 }
 
+/** Le montant saisi devient le total à répartir ; la catégorie unique devient la première ligne. */
+function toggleSplit() {
+  split.value = !split.value
+  if (split.value) {
+    lines.value = [{ ...emptyAllocationLine(), categoryId: categoryId.value }, emptyAllocationLine()]
+    categoryId.value = null
+  } else {
+    categoryId.value = lines.value[0]?.categoryId ?? null
+    lines.value = []
+  }
+}
+
 async function save() {
   if (!valid.value || !accountId.value) return
   saving.value = true
   error.value = null
   const value = parseAmount(amount.value)!
+  const sign = kind.value === 'expense' ? -1 : 1
+  const splitLines = kind.value !== 'transfer' && split.value
   const body = {
     label: label.value.trim(),
     accountId: accountId.value,
     toAccountId: kind.value === 'transfer' ? toAccountId.value : null,
     payeeName: kind.value === 'transfer' ? null : payeeName.value || null,
-    categoryId: categoryId.value,
-    amount: roundCents(kind.value === 'expense' ? -value : value),
+    categoryId: splitLines ? null : categoryId.value,
+    amount: roundCents(sign * value),
+    lines: splitLines
+      ? lines.value.map((l) => ({
+          categoryId: l.categoryId,
+          amount: roundCents(sign * parseAmount(l.amount)!),
+          memo: l.memo.trim() || null,
+        }))
+      : null,
     notes: notes.value || null,
     mode: mode.value,
     startDate: startDate.value,
@@ -316,6 +364,7 @@ async function remove() {
           />
 
           <v-autocomplete
+            v-if="!split"
             v-model="categoryId"
             :items="categoryItems"
             :label="kind === 'transfer' ? 'Catégorie d’épargne (facultatif)' : 'Catégorie'"
@@ -326,6 +375,24 @@ async function remove() {
               <v-list-item v-bind="itemProps" :subtitle="categoryKindTitle(item.kind)" />
             </template>
           </v-autocomplete>
+          <SplitLinesEditor
+            v-else
+            v-model="lines"
+            :total="amount"
+            :category-items="categoryItems"
+            :amount-rule="lineAmountRule"
+          />
+          <v-btn
+            v-if="kind !== 'transfer'"
+            :prepend-icon="mdiCallSplit"
+            variant="text"
+            size="small"
+            class="mb-4"
+            data-testid="recurrence-split-toggle"
+            @click="toggleSplit"
+          >
+            {{ split ? 'Ne pas ventiler' : 'Ventiler sur plusieurs catégories' }}
+          </v-btn>
 
           <v-row v-if="kind !== 'transfer'" dense>
             <v-col cols="7" sm="6">

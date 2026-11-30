@@ -23,7 +23,9 @@ public sealed record OccurrenceCandidate(
 }
 
 /// <summary>Opération existante du compte, telle que vue par l'analyse.</summary>
-public sealed record ExistingTransaction(Guid Id, DateOnly Date, decimal Amount, string? Label, string? ImportHash, bool IsSimple);
+/// <param name="IsSimple">Une seule ligne, ni virement ni rapprochée.</param>
+/// <param name="IsEditable">Ni virement ni rapprochée : une opération ventilée générée par une récurrence ventilée (E11) se remplace aussi.</param>
+public sealed record ExistingTransaction(Guid Id, DateOnly Date, decimal Amount, string? Label, string? ImportHash, bool IsSimple, bool IsEditable);
 
 /// <param name="Suggestion">Tiers et catégorie donnés par une règle apprise (I2, I3), appliqués à l'opération créée.</param>
 public sealed record AnalyzedLine(
@@ -142,11 +144,11 @@ public sealed class ImportService(AppDbContext db, RecurrenceGenerator generator
         var hashes = lines.Select(l => l.Hash).ToList();
         var byHash = await db.Transactions.AsNoTracking()
             .Where(t => t.AccountId == accountId && t.ImportHash != null && hashes.Contains(t.ImportHash))
-            .Select(t => new ExistingTransaction(t.Id, t.Date, t.Amount, t.Label, t.ImportHash, t.TransferId == null && t.ReconciliationId == null && t.Lines.Count == 1))
+            .Select(t => new ExistingTransaction(t.Id, t.Date, t.Amount, t.Label, t.ImportHash, t.TransferId == null && t.ReconciliationId == null && t.Lines.Count == 1, t.TransferId == null && t.ReconciliationId == null))
             .ToDictionaryAsync(t => t.ImportHash!, ct);
         var nearby = await db.Transactions.AsNoTracking()
             .Where(t => t.AccountId == accountId && t.Date >= from && t.Date <= to)
-            .Select(t => new ExistingTransaction(t.Id, t.Date, t.Amount, t.Label, t.ImportHash, t.TransferId == null && t.ReconciliationId == null && t.Lines.Count == 1))
+            .Select(t => new ExistingTransaction(t.Id, t.Date, t.Amount, t.Label, t.ImportHash, t.TransferId == null && t.ReconciliationId == null && t.Lines.Count == 1, t.TransferId == null && t.ReconciliationId == null))
             .ToListAsync(ct);
         var nearbyById = nearby.ToDictionary(t => t.Id);
         var recurrences = await db.Recurrences.AsNoTracking().Include(r => r.Occurrences)
@@ -158,7 +160,7 @@ public sealed class ImportService(AppDbContext db, RecurrenceGenerator generator
             ? []
             : (await db.Transactions.AsNoTracking()
                     .Where(t => t.AccountId == accountId && t.CheckNumber != null && t.ImportHash == null && t.TransferId == null)
-                    .Select(t => new { Existing = new ExistingTransaction(t.Id, t.Date, t.Amount, t.Label, t.ImportHash, t.ReconciliationId == null && t.Lines.Count == 1), t.CheckNumber, t.ReconciliationId })
+                    .Select(t => new { Existing = new ExistingTransaction(t.Id, t.Date, t.Amount, t.Label, t.ImportHash, t.ReconciliationId == null && t.Lines.Count == 1, t.ReconciliationId == null), t.CheckNumber, t.ReconciliationId })
                     .ToListAsync(ct))
                 .Where(c => checkNumbers.Contains(c.CheckNumber!.TrimStart('0')))
                 .ToList();
@@ -234,7 +236,8 @@ public sealed class ImportService(AppDbContext db, RecurrenceGenerator generator
                     yield return new(recurrence, o.Index, o.ScheduledDate, o.DueDate, recurrence.Amount, o.Id, null);
                 }
                 else if (o.Status == OccurrenceStatus.Generated && o.TransactionId is { } id
-                    && nearby.TryGetValue(id, out var generated) && generated is { ImportHash: null, IsSimple: true }
+                    && nearby.TryGetValue(id, out var generated) && generated.ImportHash is null
+                    && (generated.IsSimple || (recurrence.IsSplit && generated.IsEditable))
                     && Near(generated.Date) && tolerance.Accepts(generated.Amount, line.Amount))
                 {
                     yield return new(recurrence, o.Index, o.ScheduledDate, generated.Date, generated.Amount, o.Id, id);
@@ -362,13 +365,28 @@ public sealed class ImportService(AppDbContext db, RecurrenceGenerator generator
                 return null;
             }
             transaction = await db.Transactions.Include(t => t.Lines).FirstOrDefaultAsync(t => t.Id == transactionId, ct);
-            if (transaction is not { ImportHash: null, TransferId: null, ReconciliationId: null, Lines.Count: 1 })
+            if (transaction is not { ImportHash: null, TransferId: null, ReconciliationId: null }
+                || (transaction.Lines.Count != 1 && !match.Recurrence.IsSplit))
             {
                 return null;
             }
-            var previous = transaction.Lines[0];
             transaction.Date = line.Date;
-            transaction.SetLines([new TransactionLine { CategoryId = previous.CategoryId, Amount = line.Amount, Memo = previous.Memo }]);
+            if (transaction.Lines.Count == 1)
+            {
+                var previous = transaction.Lines[0];
+                transaction.SetLines([new TransactionLine { CategoryId = previous.CategoryId, Amount = line.Amount, Memo = previous.Memo }]);
+            }
+            else
+            {
+                // Opération ventilée (E11) : l'écart se répartit au prorata de ses lignes, catégories et tags conservés.
+                var lines = transaction.Lines.OrderBy(l => l.SortOrder).ToList();
+                var shares = Proration.Distribute([.. lines.Select(l => l.Amount)], transaction.Amount, line.Amount);
+                for (var i = 0; i < lines.Count; i++)
+                {
+                    lines[i].Amount = shares[i];
+                }
+                transaction.SetLines(lines);
+            }
         }
         else
         {

@@ -1983,6 +1983,9 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("ReimbursesId")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("SortOrder")
                         .HasColumnType("INTEGER");
 
@@ -1992,6 +1995,8 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("ReimbursesId");
 
                     b.HasIndex("TransactionId");
 
@@ -2681,6 +2686,11 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                         .WithMany()
                         .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("HomeBudget.Api.Domain.Transactions.Transaction", null)
+                        .WithMany()
+                        .HasForeignKey("ReimbursesId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("HomeBudget.Api.Domain.Transactions.Transaction", null)
                         .WithMany("Lines")

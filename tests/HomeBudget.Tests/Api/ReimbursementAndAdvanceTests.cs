@@ -132,4 +132,98 @@ public sealed class ReimbursementAndAdvanceTests
         (await admin.PostAsync("/api/advances", body with { label = "" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await admin.PostAsync("/api/advances", body with { expectedAmount = 10.123m })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
+
+    private static Task<HttpResponseMessage> LinkLinesAsync(ApiClient client, Guid transactionId, params Guid?[] perLine) =>
+        client.PutAsync($"/api/transactions/{transactionId}/links", new { reimbursesId = (Guid?)null, advanceId = (Guid?)null, lineReimbursesIds = perLine }, null);
+
+    private static Task<JsonElement> CreateSplitIncomeAsync(ApiClient client, Guid account, Guid? category, string payee, params decimal[] amounts) =>
+        client.CreateAsync("/api/transactions", new
+        {
+            accountId = account,
+            date = TestScenario.Iso(TestScenario.Today.AddDays(-1)),
+            payeeName = payee,
+            lines = amounts.Select(a => new { categoryId = category, amount = a, memo = (string?)null }).ToArray(),
+        });
+
+    [Fact]
+    public async Task One_reimbursement_split_over_several_expenses_counts_for_each_its_share()
+    {
+        await using var factory = new HomeBudgetFactory();
+        var admin = await factory.CreateAdminClientAsync();
+        var account = await admin.CreateAccountAsync("Courant");
+        var health = await admin.CategoryIdAsync("Santé");
+        var doctor = await admin.CreateTransactionAsync(account, -30m, health, TestScenario.Today.AddDays(-10), payeeName: "Docteur");
+        var dentist = await admin.CreateTransactionAsync(account, -60m, health, TestScenario.Today.AddDays(-8), payeeName: "Dentiste");
+        var cpam = await CreateSplitIncomeAsync(admin, account, health, "CPAM", 21m, 42m, 5m);
+
+        var response = await LinkLinesAsync(admin, Id(cpam), Id(doctor), Id(dentist), null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var linked = await ApiClient.ReadJsonAsync(response);
+        // Plusieurs dépenses : pas de lien commun, chaque ligne porte le sien.
+        linked.GetProperty("reimbursesId").ValueKind.ShouldBe(JsonValueKind.Null);
+        linked.GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("reimbursesId").ValueKind == JsonValueKind.Null ? (Guid?)null : l.GetProperty("reimbursesId").GetGuid())
+            .ShouldBe([Id(doctor), Id(dentist), null]);
+        (await admin.GetJsonAsync($"/api/transactions/{Id(doctor)}")).Decimal("reimbursedAmount").ShouldBe(21m);
+        (await admin.GetJsonAsync($"/api/transactions/{Id(dentist)}")).Decimal("reimbursedAmount").ShouldBe(42m);
+
+        // Reste à charge (P4) : chaque consultation reçoit sa part ; la ligne non liée reste « non rattachée ».
+        var report = await admin.GetJsonAsync($"/api/family/health?from={TestScenario.Iso(TestScenario.Today.AddYears(-1))}&to={TestScenario.Iso(TestScenario.Today)}");
+        var rows = report.GetProperty("rows").EnumerateArray().ToList();
+        rows.Single(r => r.GetProperty("payee").GetString() == "Docteur").Decimal("remaining").ShouldBe(9m);
+        rows.Single(r => r.GetProperty("payee").GetString() == "Dentiste").Decimal("remaining").ShouldBe(18m);
+        report.Decimal("unlinked").ShouldBe(5m);
+
+        // L'historique cite les deux dépenses.
+        var history = (await admin.GetJsonAsync($"/api/transactions/{Id(cpam)}/history")).EnumerateArray().ToList();
+        var change = history[0].GetProperty("changes").EnumerateArray().Single(c => c.GetProperty("field").GetString() == "reimburses");
+        change.GetProperty("after").GetString()!.Split(" ; ").Length.ShouldBe(2);
+
+        // Modifier l'opération sans changer ses lignes garde les liens, par position.
+        var current = await admin.GetJsonAsync($"/api/transactions/{Id(cpam)}");
+        (await admin.PutAsync($"/api/transactions/{Id(cpam)}", new
+        {
+            accountId = account,
+            date = TestScenario.Iso(TestScenario.Today.AddDays(-1)),
+            payeeName = "CPAM",
+            label = "Relevé de novembre",
+            lines = new[] { 21m, 42m, 5m }.Select(a => new { categoryId = health, amount = a, memo = (string?)null }).ToArray(),
+        }, current.Version())).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await admin.GetJsonAsync($"/api/transactions/{Id(doctor)}")).Decimal("reimbursedAmount").ShouldBe(21m);
+        (await admin.GetJsonAsync($"/api/transactions/{Id(dentist)}")).Decimal("reimbursedAmount").ShouldBe(42m);
+    }
+
+    [Fact]
+    public async Task Invalid_line_links_are_rejected()
+    {
+        await using var factory = new HomeBudgetFactory();
+        var admin = await factory.CreateAdminClientAsync();
+        var account = await admin.CreateAccountAsync("Courant");
+        var expense = await admin.CreateTransactionAsync(account, -50m);
+        var mixed = await CreateSplitIncomeAsync(admin, account, null, "Banque", -5m, 20m);
+        var income = await CreateSplitIncomeAsync(admin, account, null, "CPAM", 10m, 20m);
+
+        // Un lien par ligne ; une ligne négative ne rembourse rien ; la dépense doit exister.
+        (await LinkLinesAsync(admin, Id(income), Id(expense))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await LinkLinesAsync(admin, Id(mixed), Id(expense), null)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await LinkLinesAsync(admin, Id(income), Id(expense), Guid.NewGuid())).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await LinkLinesAsync(admin, Id(income), null, Id(expense))).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await admin.GetJsonAsync($"/api/transactions/{Id(expense)}")).Decimal("reimbursedAmount").ShouldBe(20m);
+    }
+
+    [Fact]
+    public async Task A_whole_reimbursement_link_applies_to_every_line()
+    {
+        await using var factory = new HomeBudgetFactory();
+        var admin = await factory.CreateAdminClientAsync();
+        var account = await admin.CreateAccountAsync("Courant");
+        var expense = await admin.CreateTransactionAsync(account, -50m);
+        var income = await CreateSplitIncomeAsync(admin, account, null, "CPAM", 10m, 20m);
+
+        var linked = await ApiClient.ReadJsonAsync(await LinkAsync(admin, Id(income), Id(expense), null));
+
+        linked.GetProperty("reimbursesId").GetGuid().ShouldBe(Id(expense));
+        linked.GetProperty("lines").EnumerateArray().ShouldAllBe(l => l.GetProperty("reimbursesId").GetGuid() == Id(expense));
+        (await admin.GetJsonAsync($"/api/transactions/{Id(expense)}")).Decimal("reimbursedAmount").ShouldBe(30m);
+    }
 }

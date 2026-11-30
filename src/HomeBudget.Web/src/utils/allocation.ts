@@ -6,6 +6,8 @@ export interface AllocationLine {
   amount: string
   memo: string
   tags: string[]
+  /** Dépense que cette ligne rembourse (B11), pour une opération seulement ; absent = aucune. */
+  reimbursesId?: string | null
 }
 
 export const emptyAllocationLine = (): AllocationLine => ({

@@ -277,7 +277,7 @@ public sealed class BackupRestoreTests
 
         var document = JsonNode.Parse(backup)!;
         document["format"]!.GetValue<string>().ShouldBe("home-budget-backup");
-        document["formatVersion"]!.GetValue<int>().ShouldBe(16);
+        document["formatVersion"]!.GetValue<int>().ShouldBe(17);
         document["cardStatements"]!.AsArray().Count(s => s!["amount"]!.GetValue<decimal>() == 42.5m).ShouldBe(1);
         document["accounts"]!.AsArray().Count(a => a!["debitAccountId"] is not null && a["cardDebitDay"]!.GetValue<int>() == 5).ShouldBe(1);
         document["savingsRates"]!.AsArray().Select(r => r!["annualRate"]!.GetValue<decimal>()).Order().ShouldBe([1.5m, 1.6125m]);
@@ -413,6 +413,28 @@ public sealed class BackupRestoreTests
         restored["reconciliations"]!.AsArray().ShouldBeEmpty();
         restored["advances"]!.AsArray().ShouldBeEmpty();
         restored["recurrences"]![0]!["toleranceUnit"]!.GetValue<string>().ShouldBe("Amount");
+    }
+
+    [Fact]
+    public async Task Version_16_backup_link_of_the_transaction_is_carried_onto_its_lines()
+    {
+        await using var factory = new HomeBudgetFactory();
+        var admin = await factory.CreateAdminClientAsync();
+        await SeedAsync(admin);
+        var node = JsonNode.Parse(await ExportAsync(admin))!.AsObject();
+        node["formatVersion"] = 16;
+        var linked = node["transactions"]!.AsArray().Single(t => t!["reimbursesId"] is not null)!;
+        var expenseId = linked["reimbursesId"]!.GetValue<Guid>();
+        foreach (var line in linked["lines"]!.AsArray())
+        {
+            line!.AsObject().Remove("reimbursesId");
+        }
+
+        (await RestoreAsync(admin, node.ToJsonString())).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var restored = await admin.GetJsonAsync($"/api/transactions/{linked["id"]!.GetValue<Guid>()}");
+        restored.GetProperty("lines").EnumerateArray().ShouldAllBe(l => l.GetProperty("reimbursesId").GetGuid() == expenseId);
+        (await admin.GetJsonAsync($"/api/transactions/{expenseId}")).Decimal("reimbursedAmount").ShouldBe(15m);
     }
 
     [Fact]

@@ -47,7 +47,7 @@ public sealed partial class BackupService(
     }
 
     /// <summary>
-    /// Instantané fait avant une opération risquée (restauration), nommé <c>avant-restauration-AAAAMMJJ-HHmmss.db</c> :
+    /// Instantané fait avant une opération risquée (restauration, migration), nommé <c>{label}-AAAAMMJJ-HHmmss.db</c> :
     /// ce nom ne suit pas celui des sauvegardes quotidiennes, il échappe donc à la rotation.
     /// </summary>
     public async Task<string> SnapshotAsync(string label, CancellationToken ct = default)

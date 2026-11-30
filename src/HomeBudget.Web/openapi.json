@@ -12348,6 +12348,13 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "reimbursesId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -19397,7 +19404,8 @@
           "categoryId",
           "amount",
           "memo",
-          "tags"
+          "tags",
+          "reimbursesId"
         ],
         "type": "object",
         "properties": {
@@ -19427,6 +19435,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "reimbursesId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -19490,6 +19505,20 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "lineReimbursesIds": {
+            "maxItems": 50,
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": [
+                "null",
+                "string"
+              ],
+              "format": "uuid"
+            }
           }
         }
       },

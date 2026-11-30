@@ -149,7 +149,8 @@ Transaction                Id, AccountId, Date, PayeeId?, Label, RawLabel?, Note
                            ImportBatchId?, ImportHash?, ReferenceMonth? (mois concerné, P2),
                            PaymentMethod?{Card,Check,DirectDebit,Transfer,Cash,PayPal,Wero,Other} (B14),
                            CheckNumber? (B15, chiffres seuls, chèque seulement)
-TransactionLine            Id, TransactionId, CategoryId?, Amount, Memo
+TransactionLine            Id, TransactionId, CategoryId?, Amount, Memo,
+                           ReimbursesId? (B11 : dépense remboursée par la ligne)
 TransactionLineTag         LineId, TagId
 TransactionChange          TransactionId, At, UserId, UserName, Changes(JSON avant/après)   (B13)
 TransactionLink            SourceId, TargetId, Type{Refund,Advance}, ExpectedAmount?   (B11, B12, P4)
@@ -239,6 +240,15 @@ Il n'y a pas d'éditeur de règles. L'appli apprend des corrections :
 - **Encaissement à l'import** : une ligne du relevé qui porte le numéro (zéros de tête ignorés) et le montant exact d'un chèque saisi du compte, non importé, daté au plus 3 jours après elle, prend le statut `CheckCashed`. Acceptée, elle pointe ce chèque (date d'émission, tiers et catégorie conservés) au lieu de créer une opération ; un chèque déjà rapproché n'en fait qu'un doublon probable.
 - Sauvegarde : format 15.
 
+### 6.3 ter Remboursements ventilés (B11, P4)
+
+- **Le lien est porté par la ligne** (`TransactionLine.ReimbursesId`) : un virement de la CPAM ou de la mutuelle qui couvre plusieurs dépenses est ventilé, une ligne par dépense remboursée (une ligne peut rester sans lien). Seule une ligne positive d'un revenu (hors virement) rembourse une dépense (hors virement).
+- **Montant remboursé** d'une dépense = somme des lignes liées ; coût net (B11) et reste à charge (P4) en découlent. Les lignes « santé » positives sans lien sont totalisées à part dans P4.
+- **`PUT /api/transactions/{id}/links`** : `lineReimbursesIds` (une dépense ou null par ligne, dans l'ordre) ; à défaut, `reimbursesId` s'applique à toutes les lignes. Modifier les lignes d'une opération reprend leurs liens par position ; si toutes les lignes remboursaient la même dépense, les lignes ajoutées la reprennent aussi.
+- **Lien de l'en-tête** (`Transaction.ReimbursesId`) : conservé et tenu à jour (la dépense commune à toutes les lignes liées, null si elles en remboursent plusieurs) pour qu'un retour à la version précédente reste possible ; il n'est lu par aucun calcul. La migration `LineReimbursements` recopie le lien de l'en-tête sur toutes les lignes ; la colonne pourra être supprimée dans une étape suivante.
+- **Historique** (B13) : le champ `reimburses` liste les dépenses remboursées, séparées par des virgules.
+- Sauvegarde : format 17 (lien par ligne) ; une sauvegarde antérieure reporte le lien de l'opération sur toutes ses lignes.
+
 ### 6.4 Hors ligne (L5)
 
 - **Installation (L2)** : `vite-plugin-pwa` génère le manifeste et le service worker (Workbox). La coquille de l'appli (HTML, JS, CSS, icônes) est précachée ; une nouvelle version est proposée par un bandeau « Mettre à jour », sans rechargement forcé. L'enregistrement est fait par le bundle (`src/pwa.ts`) : aucun script inline (CSP).
@@ -286,6 +296,7 @@ Il n'y a pas d'éditeur de règles. L'appli apprend des corrections :
 - **Pièces jointes** : elles ne sont jamais modifiées (nommées par empreinte), donc le dossier `attachments/` peut être copié tel quel. La sauvegarde JSON (format 14) en contient la liste ; les fichiers sont exportés à part dans une archive ZIP (`GET /api/backups/attachments`), réimportable (`POST`), qui n'ajoute que les fichiers manquants dont l'empreinte correspond au nom.
 - **Recommandation** : synchroniser `/data/backups` et `/data/attachments` vers un NAS ou un stockage hors de la machine (en dehors de l'appli).
 - **Export et restauration JSON** depuis l'interface (administrateurs), avec un audit et une confirmation.
+- **Avant une migration** : au démarrage, si la base existe et que des migrations sont en attente, un instantané `avant-migration-AAAAMMJJ-HHmmss.db` est fait dans `/data/backups` avant de les appliquer. Si l'instantané échoue (disque plein, droits), rien n'est migré et l'application ne démarre pas. Comme `avant-restauration-…`, ces fichiers échappent à la rotation : les supprimer à la main une fois la nouvelle version validée.
 
 ### 6.7 Notifications (M1, M2)
 

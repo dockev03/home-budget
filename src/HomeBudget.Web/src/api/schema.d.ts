@@ -10213,6 +10213,8 @@ export interface components {
             amount: number;
             memo: null | string;
             tagIds?: null | string[];
+            /** Format: uuid */
+            reimbursesId?: null | string;
         };
         BackupValuation: {
             /** Format: uuid */
@@ -12227,6 +12229,8 @@ export interface components {
             amount: number;
             memo: null | string;
             tags: string[];
+            /** Format: uuid */
+            reimbursesId: null | string;
         };
         TransactionLineRequest: {
             /** Format: uuid */
@@ -12241,6 +12245,7 @@ export interface components {
             reimbursesId: null | string;
             /** Format: uuid */
             advanceId: null | string;
+            lineReimbursesIds?: null | (null | string)[];
         };
         TransactionPage: {
             items: components["schemas"]["TransactionDto"][];

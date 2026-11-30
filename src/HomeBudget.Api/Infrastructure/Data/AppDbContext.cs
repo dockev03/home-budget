@@ -474,7 +474,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
             // Un rapprochement ne se supprime qu'en déverrouillant d'abord ses opérations.
             e.HasOne<Reconciliation>().WithMany().HasForeignKey(t => t.ReconciliationId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(t => t.ReconciliationId);
-            // Supprimer la dépense ou l'avance défait le lien, sans toucher au revenu.
+            // Supprimer la dépense ou l'avance défait le lien, sans toucher au revenu. Lien d'en-tête conservé pour un
+            // retour à une version antérieure : celui des lignes fait foi.
             e.HasOne<Transaction>().WithMany().HasForeignKey(t => t.ReimbursesId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(t => t.ReimbursesId);
             e.HasOne<Advance>().WithMany().HasForeignKey(t => t.AdvanceId).OnDelete(DeleteBehavior.SetNull);
@@ -506,6 +507,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
             e.Property(l => l.Memo).HasMaxLength(200);
             e.HasQueryFilter(l => SeesAllAccounts || Transactions.Any(t => t.Id == l.TransactionId));
             e.HasOne<Category>().WithMany().HasForeignKey(l => l.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            // Supprimer la dépense remboursée défait le lien de la ligne (B11), sans toucher au revenu.
+            e.HasOne<Transaction>().WithMany().HasForeignKey(l => l.ReimbursesId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(l => l.ReimbursesId);
             e.HasMany(l => l.Tags).WithMany().UsingEntity<Dictionary<string, object>>(
                 "TransactionLineTag",
                 r => r.HasOne<Tag>().WithMany().HasForeignKey("TagId").OnDelete(DeleteBehavior.Cascade),

@@ -83,18 +83,34 @@ const locked = computed(() => isEdit.value && !!source.value?.isReconciled)
 const author = computed(() =>
   isEdit.value && source.value ? authorText(source.value, reference.userNames) : null,
 )
-/** Liens d'un revenu existant (B11, B12) : la dépense remboursée et l'avance soldée. */
+/** Liens d'un revenu existant (B11, B12) : la ou les dépenses remboursées (une par ligne) et l'avance soldée. */
 const showLinks = computed(() => isEdit.value && kind.value === 'income')
-const reimbursesId = ref<string | null>(null)
 const advanceId = ref<string | null>(null)
-const expenseItems = ref<{ value: string; title: string }[]>([])
+/** Dépenses trouvées par la dernière recherche. */
+const expenseResults = ref<{ value: string; title: string }[]>([])
+/** Libellés des dépenses déjà vues, pour afficher celles choisies même hors de la dernière recherche. */
+const expenseTitles = ref(new Map<string, string>())
 const advanceItems = ref<{ value: string; title: string }[]>([])
-const linksChanged = computed(
-  () =>
-    !!source.value &&
-    (reimbursesId.value !== (source.value.reimbursesId ?? null) ||
-      advanceId.value !== (source.value.advanceId ?? null)),
-)
+const expenseItems = computed(() => {
+  const items = [...expenseResults.value]
+  for (const id of new Set(lines.value.map((l) => l.reimbursesId))) {
+    if (id && !items.some((i) => i.value === id)) {
+      items.unshift({ value: id, title: expenseTitles.value.get(id) ?? 'Dépense liée' })
+    }
+  }
+  return items
+})
+const linksChanged = computed(() => {
+  const t = source.value
+  if (!t) return false
+  const before = t.lines.map((l) => l.reimbursesId ?? null)
+  const after = lines.value.map((l) => l.reimbursesId ?? null)
+  return (
+    before.length !== after.length ||
+    before.some((id, i) => id !== after[i]) ||
+    advanceId.value !== (t.advanceId ?? null)
+  )
+})
 /** Mois concerné (P2), au format « AAAA-MM » ; vide = mois de la date. */
 const referenceMonth = ref('')
 /** Le mois concerné ne sert qu'aux frais de garde : proposé pour leurs catégories, ou s'il est déjà renseigné. */
@@ -175,12 +191,11 @@ async function reset() {
   similar.value = null
   correction.value = null
   suggestedCategoryId.value = null
-  reimbursesId.value = null
   advanceId.value = null
   referenceMonth.value = ''
   paymentMethod.value = null
   checkNumber.value = ''
-  expenseItems.value = []
+  expenseResults.value = []
   advanceItems.value = []
   await reference.load()
   void loadTags()
@@ -235,6 +250,7 @@ async function reset() {
     amount: String(roundCents(l.amount * s)).replace('.', ','),
     memo: l.memo ?? '',
     tags: [...l.tags],
+    reimbursesId: duplicate ? null : (l.reimbursesId ?? null),
   }))
   split.value = t.lines.length > 1
   splitTotal.value = amountInput(t.amount * s)
@@ -242,7 +258,6 @@ async function reset() {
   // Une copie garde le mode, pas le numéro : un chèque ne sert qu'une fois.
   paymentMethod.value = t.paymentMethod ?? null
   checkNumber.value = duplicate ? '' : (t.checkNumber ?? '')
-  reimbursesId.value = duplicate ? null : (t.reimbursesId ?? null)
   advanceId.value = duplicate ? null : (t.advanceId ?? null)
   if (!duplicate && t.amount > 0) void loadLinkItems(t)
 }
@@ -250,18 +265,23 @@ async function reset() {
 const expenseTitle = (e: Transaction) =>
   `${formatDate(e.date)} · ${e.payeeName ?? e.label ?? reference.categoryLabel(e.lines[0]?.categoryId)} · ${formatSignedAmount(e.amount)}`
 
-/** Dépenses remboursables (dont celle déjà liée) et avances ouvertes (dont celle déjà liée). */
+/** Dépenses remboursables (dont celles déjà liées) et avances ouvertes (dont celle déjà liée). */
 async function loadLinkItems(t: Transaction, search?: string) {
   const [expenses, advances] = await Promise.all([
     api.GET('/api/transactions/{id}/reimbursable', { params: { path: { id: t.id }, query: { search } } }),
     search === undefined ? api.GET('/api/advances') : Promise.resolve(null),
   ])
   const list = expenses.data ?? []
-  if (t.reimbursesId && !list.some((e) => e.id === t.reimbursesId)) {
-    const { data } = await api.GET('/api/transactions/{id}', { params: { path: { id: t.reimbursesId } } })
-    if (data) list.unshift(data)
+  const missing = [...new Set(t.lines.map((l) => l.reimbursesId))].filter(
+    (id): id is string => !!id && !expenseTitles.value.has(id) && !list.some((e) => e.id === id),
+  )
+  const linked = await Promise.all(
+    missing.map((id) => api.GET('/api/transactions/{id}', { params: { path: { id } } })),
+  )
+  for (const e of [...list, ...linked.map((r) => r.data).filter((e): e is Transaction => !!e)]) {
+    expenseTitles.value.set(e.id, expenseTitle(e))
   }
-  expenseItems.value = list.map((e) => ({ value: e.id, title: expenseTitle(e) }))
+  expenseResults.value = list.map((e) => ({ value: e.id, title: expenseTitle(e) }))
   if (advances?.data) {
     advanceItems.value = advances.data
       .filter((a) => a.status === 'Open' || a.id === t.advanceId)
@@ -283,7 +303,11 @@ async function saveLinks(id: string) {
   await unwrap(
     api.PUT('/api/transactions/{id}/links', {
       params: { path: { id } },
-      body: { reimbursesId: reimbursesId.value, advanceId: advanceId.value },
+      body: {
+        reimbursesId: null,
+        advanceId: advanceId.value,
+        lineReimbursesIds: lines.value.map((l) => l.reimbursesId ?? null),
+      },
     }),
   )
 }
@@ -792,14 +816,28 @@ async function remove() {
 
           <div v-if="showLinks" class="mt-4" data-testid="links">
             <v-autocomplete
-              v-model="reimbursesId"
+              v-for="(line, index) in lines"
+              :key="index"
+              v-model="line.reimbursesId"
               :items="expenseItems"
-              label="Rembourse la dépense"
-              hint="La dépense affichera son coût net"
+              :label="
+                lines.length > 1
+                  ? `Ligne ${index + 1} (${line.amount || '0'} €) rembourse`
+                  : 'Rembourse la dépense'
+              "
+              :hint="
+                index > 0
+                  ? undefined
+                  : lines.length > 1
+                    ? 'Chaque ligne rembourse sa dépense, qui affichera son coût net'
+                    : 'Remboursement de plusieurs dépenses : ventilez l’opération, une ligne par dépense'
+              "
               persistent-hint
               clearable
               no-filter
               no-data-text="Aucune dépense trouvée"
+              :class="{ 'mb-2': lines.length > 1 }"
+              :data-testid="`reimburses-${index}`"
               @update:search="searchExpenses"
             />
             <v-select

@@ -76,7 +76,7 @@ Légende des lots (détail en §6) : **L1** = MVP cœur · **L2** = import et au
 | B8 | Tiers avec autocomplétion | L1 |
 | B9 | Dupliquer une opération | L1 |
 | B10 | Modification en masse (catégorie, tags, compte, pointage) | L2 |
-| B11 | Lier un remboursement à une dépense, pour afficher le coût net | L2 |
+| B11 | Lier un remboursement à une ou plusieurs dépenses (ventilation, une ligne par dépense), pour afficher le coût net | L2 |
 | B12 | Avances à recevoir (notes de frais, avance pro, CSE) : montant attendu, statut ouvert ou soldé | L2 |
 | B13 | Historique des modifications d'une opération (qui, quand, avant/après) | L3 |
 | B14 | Mode de paiement d'une opération, en entrée comme en sortie, choisi dans une liste fixe : carte bancaire, chèque (avec son numéro), prélèvement, virement, espèces, PayPal, Wero, autre. Filtre de recherche, modification en masse, export, mode par défaut d'une récurrence ; repéré à l'import (type OFX, numéro de chèque, libellés bancaires usuels) | L5 |

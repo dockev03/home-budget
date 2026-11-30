@@ -109,7 +109,7 @@ public static class DashboardEndpoints
 
         async Task<Dictionary<Guid, decimal>> ActualAsync(Period p)
         {
-            var (sums, _) = await BudgetEndpoints.ActualSumsAsync(db, p.Start, p.End, ct);
+            var (sums, _) = await BudgetEndpoints.ActualSumsAsync(db, calculator, p.Start, p.End, ct);
             var result = new Dictionary<Guid, decimal>();
             foreach (var (id, sum) in sums)
             {
@@ -173,19 +173,19 @@ public static class DashboardEndpoints
                 .Select(e => new BudgetComparisonDto(
                     e.Category.Id, e.Category.Name, e.Category.Color, e.Category.Kind, e.Result.Budgeted, e.Result.Actual, e.Result.Status))],
             await HistoryAsync(db, calculator, period, ct),
-            await TopPayeesAsync(db, period, ct)));
+            await TopPayeesAsync(db, calculator, period, ct)));
     }
 
     /// <summary>Nombre de tiers du classement (G7).</summary>
     public const int TopPayeesCount = 10;
 
-    /// <summary>Top des tiers (G7) : dépenses fixes et variables de la période, regroupées par tiers.</summary>
-    private static async Task<List<PayeeAmountDto>> TopPayeesAsync(AppDbContext db, Period period, CancellationToken ct)
+    /// <summary>Top des tiers (G7) : dépenses fixes et variables de la période (date budgétaire, R9), regroupées par tiers.</summary>
+    private static async Task<List<PayeeAmountDto>> TopPayeesAsync(AppDbContext db, PeriodCalculator calculator, Period period, CancellationToken ct)
     {
-        var rows = await db.TransactionLines.AsNoTracking()
-            .Join(db.Transactions, l => l.TransactionId, t => t.Id, (l, t) => new { l.CategoryId, l.Amount, t.Id, t.Date, t.PayeeId })
-            .Join(db.Categories, x => x.CategoryId, c => (Guid?)c.Id, (x, c) => new { x.Amount, x.Id, x.Date, x.PayeeId, c.Kind })
-            .Where(x => x.PayeeId != null && x.Date >= period.Start && x.Date <= period.End
+        var rows = await db.BudgetLines(calculator)
+            .InBudgetRange(calculator, period.Start, period.End)
+            .Join(db.Categories, x => x.CategoryId, c => (Guid?)c.Id, (x, c) => new { x.Amount, Id = x.TransactionId, x.PayeeId, c.Kind })
+            .Where(x => x.PayeeId != null
                 && (x.Kind == CategoryKind.Fixed || x.Kind == CategoryKind.Variable))
             .Select(x => new { PayeeId = x.PayeeId!.Value, x.Amount, x.Id })
             .ToListAsync(ct);
@@ -254,10 +254,10 @@ public static class DashboardEndpoints
         var end = last.End;
 
         // Les lignes sans catégorie (dont les virements entre comptes, R5) ne sont ni revenu, ni dépense, ni épargne.
-        var sums = await db.TransactionLines.AsNoTracking()
-            .Join(db.Transactions, l => l.TransactionId, t => t.Id, (l, t) => new { l.CategoryId, l.Amount, t.Date })
-            .Join(db.Categories, x => x.CategoryId, c => (Guid?)c.Id, (x, c) => new { x.Amount, x.Date, c.Kind })
-            .Where(x => x.Date >= first && x.Date <= end)
+        // Chaque opération compte à sa date budgétaire (R9).
+        var sums = await db.BudgetLines(calculator)
+            .InBudgetRange(calculator, first, end)
+            .Join(db.Categories, x => x.CategoryId, c => (Guid?)c.Id, (x, c) => new { x.Amount, Date = x.BudgetDate, c.Kind })
             .GroupBy(x => new { x.Date.AddDays(-shift).Year, x.Date.AddDays(-shift).Month, x.Kind })
             .Select(g => new { g.Key.Year, g.Key.Month, g.Key.Kind, Sum = g.Sum(x => x.Amount) })
             .ToListAsync(ct);

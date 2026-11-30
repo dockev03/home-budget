@@ -55,7 +55,7 @@ public sealed record BackupDocument(
 {
     public const string FormatName = "home-budget-backup";
 
-    public const int CurrentVersion = 19;
+    public const int CurrentVersion = 20;
 
     /// <summary>Version 1 : sans profils ni historique d'import (étapes 1 à 4), toujours restaurable.</summary>
     public const int MinVersion = 1;
@@ -125,6 +125,9 @@ public sealed record BackupDocument(
 
     /// <summary>Version 19 : solde minimum et plafond des livrets (A12).</summary>
     public const int SavingsLimitsVersion = 19;
+
+    /// <summary>Version 20 : mois budgétaire des opérations générées par une récurrence (R9). Avant, 0.</summary>
+    public const int BudgetMonthVersion = 20;
 }
 
 /// <summary>Traçabilité (K2) et version de concurrence, conservées à la restauration.</summary>
@@ -349,7 +352,8 @@ public sealed record BackupRecurrence(
     bool IsSubscription = false,
     BusinessDayShift BusinessDayShift = BusinessDayShift.None,
     PaymentMethod? PaymentMethod = null,
-    List<BackupRecurrenceLine?>? Lines = null);
+    List<BackupRecurrenceLine?>? Lines = null,
+    int BudgetMonthOffset = 0);
 
 /// <summary>Ligne de ventilation d'une récurrence (E11), absente avant la version 16.</summary>
 public sealed record BackupRecurrenceLine(Guid Id, Guid? CategoryId, decimal Amount, string? Memo);

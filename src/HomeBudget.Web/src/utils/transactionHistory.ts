@@ -16,7 +16,7 @@ const fieldTitles: Record<string, string> = {
   reconciled: 'Rapprochement',
   reimburses: 'Dépense(s) remboursée(s)',
   advance: 'Avance',
-  referenceMonth: 'Mois concerné',
+  referenceMonth: 'Mois budgétaire',
   paymentMethod: 'Mode de paiement',
   checkNumber: 'N° de chèque',
   lines: 'Ventilation',

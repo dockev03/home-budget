@@ -70,6 +70,7 @@ public sealed class BackupRestoreTests
             isSubscription = true,
             businessDayShift = "None",
             paymentMethod = "DirectDebit",
+            budgetMonthOffset = 1,
         };
         var recurrence = await admin.CreateAsync("/api/recurrences", box);
         (await admin.PutAsync($"/api/recurrences/{recurrence.GetProperty("id").GetGuid()}", box with { businessDayShift = "Next" }, recurrence.Version()))
@@ -287,7 +288,7 @@ public sealed class BackupRestoreTests
 
         var document = JsonNode.Parse(backup)!;
         document["format"]!.GetValue<string>().ShouldBe("home-budget-backup");
-        document["formatVersion"]!.GetValue<int>().ShouldBe(19);
+        document["formatVersion"]!.GetValue<int>().ShouldBe(20);
         var limits = document["accounts"]!.AsArray().Single(a => a!["savingsCeiling"] is not null)!;
         limits["savingsCeiling"]!.GetValue<decimal>().ShouldBe(22950m);
         limits["savingsMinimumBalance"]!.GetValue<decimal>().ShouldBe(10m);
@@ -335,6 +336,7 @@ public sealed class BackupRestoreTests
         document["transactions"]!.AsArray().Count(t => t!["referenceMonth"] is not null).ShouldBe(1);
         document["transactions"]!.AsArray().Count(t => t!["checkNumber"]?.GetValue<string>() == "0001234" && t["paymentMethod"]!.GetValue<string>() == "Check").ShouldBe(1);
         document["recurrences"]![0]!["paymentMethod"]!.GetValue<string>().ShouldBe("DirectDebit");
+        document["recurrences"]![0]!["budgetMonthOffset"]!.GetValue<int>().ShouldBe(1);
         document["recurrences"]![0]!["isSubscription"]!.GetValue<bool>().ShouldBeTrue();
         var split = document["recurrences"]![1]!["lines"]!.AsArray();
         split.Select(l => l!["amount"]!.GetValue<decimal>()).ShouldBe([-60m, -30m]);
@@ -414,6 +416,7 @@ public sealed class BackupRestoreTests
             r!.AsObject().Remove("tolerance");
             r.AsObject().Remove("toleranceUnit");
             r.AsObject().Remove("isSubscription");
+            r.AsObject().Remove("budgetMonthOffset");
         }
 
         (await RestoreAsync(admin, node.ToJsonString())).StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -426,6 +429,8 @@ public sealed class BackupRestoreTests
         restored["reconciliations"]!.AsArray().ShouldBeEmpty();
         restored["advances"]!.AsArray().ShouldBeEmpty();
         restored["recurrences"]![0]!["toleranceUnit"]!.GetValue<string>().ShouldBe("Amount");
+        // Avant la version 20, le mois budgétaire d'une récurrence est celui de l'échéance.
+        restored["recurrences"]![0]!["budgetMonthOffset"]!.GetValue<int>().ShouldBe(0);
     }
 
     [Fact]

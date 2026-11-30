@@ -48,8 +48,10 @@ public sealed class Transaction : AuditableEntity
     public Guid? AdvanceId { get; set; }
 
     /// <summary>
-    /// Mois auquel l'opération se rapporte (1er du mois), s'il diffère de celui de sa date : le salaire de la garde
-    /// de novembre payé le 1er décembre, par exemple. Sert au récapitulatif des frais de garde (P2) ; null = mois de la date.
+    /// Mois budgétaire (R9) : mois auquel l'opération se rapporte (1er du mois), s'il diffère de celui de sa date.
+    /// Le salaire versé le 28 novembre pour vivre en décembre compte dans la période de décembre pour le budget, le
+    /// tableau de bord et les rapports ; le salaire de la garde de novembre payé le 1er décembre compte en novembre
+    /// dans le récapitulatif des frais de garde (P2). Les soldes suivent toujours la date. Null = période de la date.
     /// </summary>
     public DateOnly? ReferenceMonth { get; set; }
 

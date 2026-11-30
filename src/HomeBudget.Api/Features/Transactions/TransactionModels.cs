@@ -32,7 +32,7 @@ public sealed record TransactionLineDto(Guid Id, Guid? CategoryId, decimal Amoun
 /// <param name="AdvanceId">Avance soldée en tout ou partie par ce revenu (B12).</param>
 /// <param name="CreatedBy">Auteur de l'opération (K2) ; null pour une opération générée ou importée sans session.</param>
 /// <param name="AttachmentCount">Nombre de pièces jointes (B7).</param>
-/// <param name="ReferenceMonth">Mois concerné (1er du mois), s'il diffère du mois de la date ; null sinon.</param>
+/// <param name="ReferenceMonth">Mois budgétaire (R9, 1er du mois), s'il diffère du mois de la date ; null sinon.</param>
 /// <param name="PaymentMethod">Mode de paiement (B14) ; null s'il n'est pas renseigné.</param>
 /// <param name="CheckNumber">Numéro du chèque (B15).</param>
 public sealed record TransactionDto(

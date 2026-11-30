@@ -1,3 +1,4 @@
+using HomeBudget.Api.Domain.Periods;
 using HomeBudget.Api.Domain.Recurrences;
 using HomeBudget.Api.Domain.Transactions;
 using HomeBudget.Api.Features.Accounts;
@@ -97,6 +98,7 @@ public sealed partial class RecurrenceGenerator(AppDbContext db, TimeProvider cl
             {
                 AccountId = recurrence.AccountId,
                 Date = effective,
+                ReferenceMonth = ReferenceMonth(recurrence, occurrence, effective),
                 PayeeId = recurrence.PayeeId,
                 Label = label,
                 Notes = recurrence.Notes,
@@ -123,6 +125,24 @@ public sealed partial class RecurrenceGenerator(AppDbContext db, TimeProvider cl
         db.Transactions.AddRange(from, to);
         return from;
     }
+
+    /// <summary>
+    /// Mois budgétaire de l'opération (R9) : la période de la date prévue, décalée selon la récurrence. Il part de la
+    /// date prévue et non de la date réelle, pour qu'un salaire versé un jour plus tôt ou plus tard reste dans le même
+    /// mois budgétaire. Null s'il ne change rien.
+    /// </summary>
+    private DateOnly? ReferenceMonth(Recurrence recurrence, RecurrenceOccurrence occurrence, DateOnly date)
+    {
+        if (recurrence.BudgetMonthOffset == 0)
+        {
+            return null;
+        }
+        calculator ??= PeriodCalculator.From(db.HouseholdSettings.AsNoTracking().Single());
+        var period = calculator.Shift(calculator.For(occurrence.ScheduledDate), recurrence.BudgetMonthOffset);
+        return calculator.NormalizeReferenceMonth(date, new DateOnly(period.Year, period.Month, 1));
+    }
+
+    private PeriodCalculator? calculator;
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Échéances de la récurrence {RecurrenceId} déjà traitées par ailleurs.")]
     private partial void LogConcurrentGeneration(Exception exception, Guid recurrenceId);

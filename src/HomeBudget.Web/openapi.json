@@ -12234,6 +12234,11 @@
             "items": {
               "$ref": "#/components/schemas/BackupRecurrenceLine"
             }
+          },
+          "budgetMonthOffset": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -17828,7 +17833,8 @@
           "isSubscription",
           "businessDayShift",
           "paymentMethod",
-          "lines"
+          "lines",
+          "budgetMonthOffset"
         ],
         "type": "object",
         "properties": {
@@ -17957,6 +17963,10 @@
             "items": {
               "$ref": "#/components/schemas/RecurrenceLineDto"
             }
+          },
+          "budgetMonthOffset": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -18175,6 +18185,11 @@
             "items": {
               "$ref": "#/components/schemas/RecurrenceLineRequest"
             }
+          },
+          "budgetMonthOffset": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -18204,7 +18219,8 @@
           "income",
           "fixed",
           "savings",
-          "safetyThreshold"
+          "safetyThreshold",
+          "reserved"
         ],
         "type": "object",
         "properties": {
@@ -18233,6 +18249,10 @@
             "format": "double"
           },
           "safetyThreshold": {
+            "type": "number",
+            "format": "double"
+          },
+          "reserved": {
             "type": "number",
             "format": "double"
           }

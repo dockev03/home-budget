@@ -428,7 +428,12 @@ onMounted(async () => {
                   Reste à vivre = solde actuel + revenus attendus ({{ formatAmount(rav?.income ?? 0) }}) −
                   dépenses fixes restantes ({{ formatAmount(rav?.fixed ?? 0) }}) − épargne prévue ({{
                     formatAmount(rav?.savings ?? 0)
-                  }}) − seuil de sécurité ({{ formatAmount(rav?.safetyThreshold ?? 0) }}).
+                  }}) − seuil de sécurité ({{ formatAmount(rav?.safetyThreshold ?? 0) }})<template
+                    v-if="rav?.reserved"
+                  >
+                    − mis de côté pour un mois suivant ({{ formatAmount(rav.reserved) }}, revenus reçus
+                    d’avance)</template
+                  >.
                 </p>
               </v-expansion-panel-text>
             </v-expansion-panel>

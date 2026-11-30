@@ -1288,6 +1288,9 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                     b.Property<long>("Amount")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("BudgetMonthOffset")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("BusinessDayShift")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -1978,6 +1981,8 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                     b.HasIndex("PayeeId");
 
                     b.HasIndex("ReconciliationId");
+
+                    b.HasIndex("ReferenceMonth");
 
                     b.HasIndex("ReimbursesId");
 

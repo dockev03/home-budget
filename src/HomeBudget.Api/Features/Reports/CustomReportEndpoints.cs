@@ -169,16 +169,23 @@ public static class CustomReportEndpoints
         }
 
         var categories = await db.Categories.AsNoTracking().ToDictionaryAsync(c => c.Id, ct);
+        var (anchorMonths, anchorDays) = (calculator.AnchorMonths, calculator.AnchorDays);
+        var (firstMonth, lastMonth) = (calculator.FirstReferenceMonthFrom(from), calculator.LastReferenceMonthUntil(to));
         var lines = db.TransactionLines.AsNoTracking()
             .Join(db.Transactions, l => l.TransactionId, t => t.Id, (l, t) => new
             {
                 Line = l,
-                t.Date,
+                // Date budgétaire (R9) : un revenu compté dans un autre mois y est filtré et regroupé.
+                Date = t.ReferenceMonth == null ? t.Date : t.ReferenceMonth.Value.AddMonths(anchorMonths).AddDays(anchorDays),
+                t.ReferenceMonth,
+                BankDate = t.Date,
                 t.AccountId,
                 t.PayeeId,
                 IsTransfer = t.TransferId != null,
             })
-            .Where(x => x.Date >= from && x.Date <= to);
+            // Filtre sur la date ou le mois budgétaire, pas sur la date calculée, pour garder les index (R9).
+            .Where(x => (x.ReferenceMonth == null && x.BankDate >= from && x.BankDate <= to)
+                || (x.ReferenceMonth != null && x.ReferenceMonth >= firstMonth && x.ReferenceMonth <= lastMonth));
         if (query.IncludeTransfers != true)
         {
             lines = lines.Where(x => !(x.IsTransfer && x.Line.CategoryId == null));

@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
-import { mdiCallSplit, mdiClose, mdiContentCopy, mdiHistory, mdiLockOutline } from '@mdi/js'
+import {
+  mdiCalendarArrowRight,
+  mdiCallSplit,
+  mdiClose,
+  mdiContentCopy,
+  mdiHistory,
+  mdiLockOutline,
+} from '@mdi/js'
 import { api, type Schemas } from '@/api/client'
 import { ifMatch } from '@/api/concurrency'
 import { ApiError, unwrap } from '@/api/errors'
@@ -18,6 +25,7 @@ import {
   todayIso,
 } from '@/utils/format'
 import { amountInput, emptyAllocationLine, type AllocationLine } from '@/utils/allocation'
+import { nextMonth } from '@/utils/budgetMonth'
 import { cleanTags, correctionOf, isCorrection, recentShortcuts, type Correction } from '@/utils/learning'
 import { netCostText } from '@/utils/reconciliation'
 import { categoryKindTitle, paymentMethods, type PaymentMethod } from '@/utils/labels'
@@ -111,18 +119,27 @@ const linksChanged = computed(() => {
     advanceId.value !== (t.advanceId ?? null)
   )
 })
-/** Mois concerné (P2), au format « AAAA-MM » ; vide = mois de la date. */
+/** Mois budgétaire (R9), au format « AAAA-MM » ; vide = mois de la date. */
 const referenceMonth = ref('')
-/** Le mois concerné ne sert qu'aux frais de garde : proposé pour leurs catégories, ou s'il est déjà renseigné. */
+/** Frais de garde (P2) : le mois concerné est proposé d'office, avec une aide adaptée. */
+const isChildcare = computed(() =>
+  lines.value.some((l) => {
+    const role = reference.categories.find((c) => c.id === l.categoryId)?.familyRole
+    return role === 'Childcare' || role === 'ChildcareAid'
+  }),
+)
+/** Champ ouvert par le raccourci « Compter dans le mois suivant ». */
+const referenceMonthOpen = ref(false)
+/** Le mois budgétaire ne s'applique pas à un virement entre comptes (R5). */
 const showReferenceMonth = computed(
   () =>
-    kind.value !== 'transfer' &&
-    (!!referenceMonth.value ||
-      lines.value.some((l) => {
-        const role = reference.categories.find((c) => c.id === l.categoryId)?.familyRole
-        return role === 'Childcare' || role === 'ChildcareAid'
-      })),
+    kind.value !== 'transfer' && (!!referenceMonth.value || referenceMonthOpen.value || isChildcare.value),
 )
+/** Raccourci : le mois qui suit celle de la date (le salaire du 28 novembre pour vivre en décembre). */
+function countInNextMonth() {
+  referenceMonth.value = nextMonth(date.value)
+  referenceMonthOpen.value = true
+}
 const netCost = computed(() => (isEdit.value && source.value ? netCostText(source.value) : null))
 const title = computed(() => {
   if (isEdit.value) return kind.value === 'transfer' ? 'Modifier le virement' : "Modifier l'opération"
@@ -193,6 +210,7 @@ async function reset() {
   suggestedCategoryId.value = null
   advanceId.value = null
   referenceMonth.value = ''
+  referenceMonthOpen.value = false
   paymentMethod.value = null
   checkNumber.value = ''
   expenseResults.value = []
@@ -693,14 +711,30 @@ async function remove() {
             <v-text-field
               v-if="showReferenceMonth"
               v-model="referenceMonth"
-              label="Mois concerné"
+              label="Mois budgétaire"
               type="month"
-              hint="Mois de garde auquel se rapporte ce paiement ou cette aide, s’il diffère de celui de la date"
+              :hint="
+                isChildcare
+                  ? 'Mois de garde auquel se rapporte ce paiement ou cette aide, s’il diffère de celui de la date'
+                  : 'Mois du budget où compte cette opération ; le solde du compte suit la date'
+              "
               persistent-hint
               clearable
               class="mb-4"
               data-testid="reference-month"
             />
+            <v-btn
+              v-else-if="kind !== 'transfer'"
+              variant="text"
+              size="small"
+              density="comfortable"
+              :prepend-icon="mdiCalendarArrowRight"
+              class="mb-3 px-1"
+              data-testid="count-next-month"
+              @click="countInNextMonth"
+            >
+              Compter dans le mois suivant
+            </v-btn>
 
             <v-select
               v-model="accountId"

@@ -207,14 +207,15 @@ public static class BudgetEndpoints
     /// <summary>
     /// Réalisé entre deux dates, regroupé en SQL par catégorie (somme signée), et somme des lignes sans catégorie.
     /// Les lignes de virement sans catégorie sont exclues (R5) ; seule la ligne d'un virement vers l'épargne porte
-    /// une catégorie.
+    /// une catégorie. Une opération compte à sa date budgétaire (R9) : <paramref name="from"/> et
+    /// <paramref name="to"/> sont des bornes de périodes.
     /// </summary>
     internal static async Task<(Dictionary<Guid, decimal> ByCategory, decimal Uncategorized)> ActualSumsAsync(
-        AppDbContext db, DateOnly from, DateOnly to, CancellationToken ct)
+        AppDbContext db, Domain.Periods.PeriodCalculator calculator, DateOnly from, DateOnly to, CancellationToken ct)
     {
-        var sums = await db.TransactionLines.AsNoTracking()
-            .Join(db.Transactions, l => l.TransactionId, t => t.Id, (l, t) => new { l.CategoryId, l.Amount, t.Date, IsTransfer = t.TransferId != null })
-            .Where(x => x.Date >= from && x.Date <= to && !(x.CategoryId == null && x.IsTransfer))
+        var sums = await db.BudgetLines(calculator)
+            .InBudgetRange(calculator, from, to)
+            .Where(x => !(x.CategoryId == null && x.IsTransfer))
             .GroupBy(x => x.CategoryId)
             .Select(g => new { CategoryId = g.Key, Sum = g.Sum(x => x.Amount) })
             .ToListAsync(ct);
@@ -446,7 +447,7 @@ public static class BudgetEndpoints
             {
                 first = calculator.Previous(first);
             }
-            var (sums, _) = await ActualSumsAsync(db, first.Start, previous.End, ct);
+            var (sums, _) = await ActualSumsAsync(db, calculator, first.Start, previous.End, ct);
             averages = sums.ToDictionary(s => s.Key, s => s.Value / months);
         }
         var scheduled = await new Recurrences.RecurrenceBudgetSource(db).GetScheduledSumsAsync(period, ct);

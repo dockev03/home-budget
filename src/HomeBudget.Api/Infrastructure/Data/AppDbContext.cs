@@ -488,6 +488,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
             e.HasMany(t => t.Lines).WithOne().HasForeignKey(l => l.TransactionId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(t => new { t.AccountId, t.Date });
             e.HasIndex(t => t.Date);
+            // Mois budgétaire (R9) : les intervalles de budget filtrent sur la date ou sur cette colonne.
+            e.HasIndex(t => t.ReferenceMonth);
             e.HasIndex(t => t.TransferId);
             e.Property(t => t.RawLabel).HasMaxLength(500);
             e.Property(t => t.ImportHash).HasMaxLength(100);

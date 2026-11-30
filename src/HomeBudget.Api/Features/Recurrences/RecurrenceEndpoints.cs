@@ -280,10 +280,18 @@ public static class RecurrenceEndpoints
             {
                 errors["paymentMethod"] = ["Un virement entre deux comptes n'a pas de mode de paiement."];
             }
+            if (request.BudgetMonthOffset != 0)
+            {
+                errors["budgetMonthOffset"] = ["Un virement entre deux comptes compte toujours dans le mois de sa date."];
+            }
         }
         else
         {
             TransactionValidation.CheckPaymentMethod(request.PaymentMethod, null, errors);
+            if (Math.Abs(request.BudgetMonthOffset) > Recurrence.MaxBudgetMonthOffset)
+            {
+                errors["budgetMonthOffset"] = ["Le mois budgétaire est le mois de l'échéance, le précédent ou le suivant."];
+            }
         }
         var lines = request.Lines ?? [];
         if (lines.Count > 0)
@@ -396,6 +404,7 @@ public static class RecurrenceEndpoints
         recurrence.IsSubscription = request.IsSubscription && request.ToAccountId is null;
         recurrence.BusinessDayShift = request.BusinessDayShift;
         recurrence.PaymentMethod = request.ToAccountId is null ? request.PaymentMethod : null;
+        recurrence.BudgetMonthOffset = request.ToAccountId is null ? request.BudgetMonthOffset : 0;
     }
 
     private static async Task<RecurrenceDto> LoadDtoAsync(AppDbContext db, TimeProvider clock, Guid id)
@@ -426,7 +435,8 @@ public static class RecurrenceEndpoints
                 r.IsSubscription,
                 r.BusinessDayShift,
                 r.PaymentMethod,
-                r.ToDtos());
+                r.ToDtos(),
+                r.BudgetMonthOffset);
         })];
     }
 }

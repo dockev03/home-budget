@@ -13,6 +13,10 @@ namespace HomeBudget.Api.Features.Recurrences;
 /// <param name="IsSubscription">Abonnement (E10) : compté dans la vue « Abonnements ».</param>
 /// <param name="BusinessDayShift">Report au jour ouvré si l'échéance tombe un week-end ou un jour férié (E9).</param>
 /// <param name="PaymentMethod">Mode de paiement des opérations générées (B14) ; jamais pour un virement.</param>
+/// <param name="BudgetMonthOffset">
+/// Mois budgétaire des opérations générées (R9), en périodes après celle de la date prévue : −1, 0 (par défaut) ou 1.
+/// Toujours 0 pour un virement.
+/// </param>
 /// <param name="Lines">
 /// Ventilation (E11) : au moins deux lignes dont la somme vaut <paramref name="Amount"/>, <paramref name="CategoryId"/>
 /// restant vide ; null ou vide pour une seule catégorie. Jamais pour un virement.
@@ -38,7 +42,8 @@ public sealed record RecurrenceRequest(
     bool IsSubscription = false,
     BusinessDayShift BusinessDayShift = BusinessDayShift.None,
     PaymentMethod? PaymentMethod = null,
-    [property: MaxLength(RecurrenceRequest.MaxLines)] IReadOnlyList<RecurrenceLineRequest>? Lines = null)
+    [property: MaxLength(RecurrenceRequest.MaxLines)] IReadOnlyList<RecurrenceLineRequest>? Lines = null,
+    int BudgetMonthOffset = 0)
 {
     public const int MaxLines = 50;
 }
@@ -78,7 +83,8 @@ public sealed record RecurrenceDto(
     bool IsSubscription,
     BusinessDayShift BusinessDayShift,
     PaymentMethod? PaymentMethod,
-    IReadOnlyList<RecurrenceLineDto> Lines);
+    IReadOnlyList<RecurrenceLineDto> Lines,
+    int BudgetMonthOffset);
 
 /// <param name="Label">Libellé de l'échéance, numéroté pour un paiement en N fois.</param>
 /// <param name="ScheduledDate">Date prévue par la récurrence.</param>

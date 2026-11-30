@@ -150,7 +150,7 @@ Tag                        Id, Name, Color
 
 Transaction                Id, AccountId, Date, PayeeId?, Label, RawLabel?, Notes, Status{Posted,Pending},
                            IsCleared, ReconciliationId?, TransferId?, RecurrenceId?, OccurrenceDate?,
-                           ImportBatchId?, ImportHash?, ReferenceMonth? (mois concerné, P2),
+                           ImportBatchId?, ImportHash?, ReferenceMonth? (mois budgétaire, R9 et P2),
                            PaymentMethod?{Card,Check,DirectDebit,Transfer,Cash,PayPal,Wero,Other} (B14),
                            CheckNumber? (B15, chiffres seuls, chèque seulement)
 TransactionLine            Id, TransactionId, CategoryId?, Amount, Memo,
@@ -165,7 +165,8 @@ Attachment                 Id, TransactionId? | AccountId?, FileName, ContentTyp
 Recurrence                 Id, AccountId, Label, PayeeId?, Frequency{Day,Week,Month,Year}, Interval,
                            StartDate, EndDate?, MaxOccurrences?, Mode{Auto,Confirm}, Tolerance,
                            BusinessDay{None,Next,Previous}, IsSubscription, TransferAccountId?, IsActive,
-                           PaymentMethod? (B14, copié sur les opérations générées ; jamais pour un virement)
+                           PaymentMethod? (B14, copié sur les opérations générées ; jamais pour un virement),
+                           BudgetMonthOffset (R9 : −1, 0 ou 1 ; 0 pour un virement)
 RecurrenceLine             Id, RecurrenceId, CategoryId?, Amount, Memo, SortOrder   (E11 : ventilation, 2 lignes
                            au moins, somme = montant ; aucune si la récurrence porte une seule CategoryId)
 RecurrenceOccurrence       RecurrenceId, Date, State{Generated,Skipped,Matched}, TransactionId?,
@@ -254,6 +255,15 @@ Il n'y a pas d'éditeur de règles. L'appli apprend des corrections :
 - **Lien de l'en-tête** (`Transaction.ReimbursesId`) : conservé et tenu à jour (la dépense commune à toutes les lignes liées, null si elles en remboursent plusieurs) pour qu'un retour à la version précédente reste possible ; il n'est lu par aucun calcul. La migration `LineReimbursements` recopie le lien de l'en-tête sur toutes les lignes ; la colonne pourra être supprimée dans une étape suivante.
 - **Historique** (B13) : le champ `reimburses` liste les dépenses remboursées, séparées par des virgules.
 - Sauvegarde : format 17 (lien par ligne) ; une sauvegarde antérieure reporte le lien de l'opération sur toutes ses lignes.
+
+### 6.3 quater Mois budgétaire (B16, R9)
+
+- **Deux dates** : `Transaction.Date` (relevé) et `ReferenceMonth` (1er du mois, null = période de la date, à 12 mois au plus). Un mois budgétaire désigne la période qui porte son nom (`PeriodCalculator.ForBudget`), en mode calendaire comme en jour fixe. Il n'est conservé que s'il change quelque chose (`NormalizeReferenceMonth`). Jamais sur un virement entre comptes.
+- **Date budgétaire** : `PeriodCalculator.BudgetDate` = la date, ou le 1er jour de la période du mois budgétaire (`mois.AddMonths(AnchorMonths).AddDays(AnchorDays)`, traduit en SQL). `BudgetLines(calculator)` (Features/Budgets) expose les lignes avec cette date ; `ActualSumsAsync` (réalisé du budget, enveloppes, moyennes F7, rapports annuel et Sankey, alertes et résumé par e-mail, patrimoine), l'historique et le top des tiers du tableau de bord et le rapport personnalisé regroupent sur elle. Le **filtre** d'un intervalle ne porte jamais sur la date calculée (qui interdit les index, tableau de bord à 30 000 opérations passé de ~130 à ~430 ms) : `InBudgetRange` le traduit en `Date` dans l'intervalle (sans mois budgétaire) ou `ReferenceMonth` entre `FirstReferenceMonthFrom` et `LastReferenceMonthUntil` (index `IX_Transactions_ReferenceMonth`). Les soldes, la courbe de prévision, le rapprochement, le calendrier, l'import et les filtres de la liste suivent la date.
+- **Récurrences** : `BudgetMonthOffset` décale le mois budgétaire des opérations générées (`RecurrenceGenerator`), à partir de la période de la date **prévue** (pas de la date rapprochée ou confirmée). Le budget Auto (D2) d'une période compte les échéances de la période décalée d'autant (`RecurrenceBudgetSource`). Dans la prévision, l'effet d'une échéance sur les comptes suit sa date, sa part par catégorie (qui couvre le budget restant) suit son mois budgétaire.
+- **Reste à vivre** : les opérations déjà passées dont le mois budgétaire suit la période en cours sont « mises de côté » (`RemainingToLive.Reserved`, retiré du total) ; les mouvements à venir dans la période pour un mois suivant ne sont pas attendus (`ForecastMovement.ForLaterPeriod`).
+- **Frais de garde (P2)** : le récapitulatif compte toujours chaque opération dans son mois budgétaire calendaire (`ReferenceMonth ?? Date`).
+- Sauvegarde : format 20 (`BudgetMonthOffset` des récurrences ; 0 avant).
 
 ### 6.4 Hors ligne (L5)
 

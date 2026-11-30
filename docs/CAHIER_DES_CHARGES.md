@@ -83,6 +83,7 @@ Légende des lots (détail en §6) : **L1** = MVP cœur · **L2** = import et au
 | B13 | Historique des modifications d'une opération (qui, quand, avant/après) | L3 |
 | B14 | Mode de paiement d'une opération, en entrée comme en sortie, choisi dans une liste fixe : carte bancaire, chèque (avec son numéro), prélèvement, virement, espèces, PayPal, Wero, autre. Filtre de recherche, modification en masse, export, mode par défaut d'une récurrence ; repéré à l'import (type OFX, numéro de chèque, libellés bancaires usuels) | L5 |
 | B15 | Suivi des chèques non encaissés : un chèque non pointé est en attente. Vue « Chèques » (ancienneté, total par compte, chèque périmé après 1 an et 8 jours, numéros manquants d'un chéquier), alerte après un délai choisi (30 jours par défaut), pointage automatique à l'import du chèque de même numéro et même montant | L5 |
+| B16 | Mois budgétaire d'une opération (hors virement entre comptes) : un revenu ou une dépense peut compter dans un autre mois que celui de sa date, à 12 mois au plus (le salaire versé fin novembre compte pour décembre). Raccourci « mois suivant » dans le formulaire, repère dans la liste, option « compter dans le mois suivant / précédent » d'une récurrence (voir R9) | L5 |
 
 ### C. Catégories et tags
 
@@ -298,6 +299,11 @@ Le reste à vivre par jour est ce montant divisé par le nombre de jours restant
 - Une opération rapprochée (A5) est verrouillée ; il faut annuler le rapprochement pour la modifier.
 
 **R8 — Visibilité.** Un utilisateur ne voit jamais les opérations d'un compte privé qui ne lui appartient pas, y compris dans les totaux, les exports, l'API et les notifications.
+
+**R9 — Mois budgétaire.** Une opération a une date (celle du relevé) et, en option, un mois budgétaire (B16).
+- Le budget comparé au réel, le « Restant », les enveloppes (« à affecter »), le reste à vivre, le tableau de bord, les rapports et les alertes de budget la comptent dans la période qui porte le nom de son mois budgétaire ; sans mois budgétaire, dans la période de sa date.
+- Les soldes, la courbe de prévision, le rapprochement bancaire, le calendrier, l'import et la recherche par période suivent toujours la date.
+- Une récurrence peut décaler d'une période le mois budgétaire de ses opérations : l'échéance du 28 novembre « comptée dans le mois suivant » crée une opération datée du 28 novembre pour le budget de décembre, et le budget automatique (D2) de décembre la compte. Le décalage part de la date prévue de l'échéance, pas de la date réelle d'un rapprochement (E6).
 
 ## 5. Exigences non fonctionnelles
 

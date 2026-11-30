@@ -126,7 +126,7 @@ public static class WealthEndpoints
                 from = calculator.Previous(from);
                 count++;
             }
-            var (sums, _) = await BudgetEndpoints.ActualSumsAsync(db, from.Start, last.End, ct);
+            var (sums, _) = await BudgetEndpoints.ActualSumsAsync(db, calculator, from.Start, last.End, ct);
             var kinds = await db.Categories.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Kind, ct);
             var total = -sums.Where(s => kinds.GetValueOrDefault(s.Key) is CategoryKind.Fixed or CategoryKind.Variable).Sum(s => s.Value);
             expenses = Math.Max(0m, Math.Round(total / count, 2, MidpointRounding.AwayFromZero));

@@ -358,7 +358,9 @@ public sealed partial class AlertService(
     public async Task<SummaryData> BuildSummaryAsync(SummaryWindow window, CancellationToken ct)
     {
         var categories = await db.Categories.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Kind, ct);
-        var (sums, _) = await BudgetEndpoints.ActualSumsAsync(db, window.From, window.To, ct);
+        // Revenus et dépenses à leur date budgétaire (R9), comme dans le budget.
+        var calculator = await Periods.PeriodEndpoints.CalculatorAsync(db);
+        var (sums, _) = await BudgetEndpoints.ActualSumsAsync(db, calculator, window.From, window.To, ct);
         decimal Sum(params Domain.Categories.CategoryKind[] kinds) =>
             sums.Where(s => categories.TryGetValue(s.Key, out var k) && kinds.Contains(k)).Sum(s => s.Value);
 

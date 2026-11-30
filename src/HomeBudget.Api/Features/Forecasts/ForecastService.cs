@@ -53,17 +53,23 @@ public sealed class ForecastService(AppDbContext db, TimeProvider clock, IBudget
             .SumAsync(t => t.Amount, ct);
         var opening = before + accounts.Where(a => a.InitialDate <= period.Start).Sum(a => a.InitialBalance);
 
-        var lines = await db.TransactionLines.AsNoTracking()
-            .Join(db.Transactions, l => l.TransactionId, t => t.Id, (l, t) => new { t.AccountId, t.Date, l.Amount, l.CategoryId })
+        var lines = await db.BudgetLines(calculator)
             .Where(x => accountIds.Contains(x.AccountId) && x.Date >= period.Start && x.Date <= horizonEnd)
+            .Select(x => new { x.Date, x.Amount, x.CategoryId, x.BudgetDate })
             .ToListAsync(ct);
-        var transactions = lines.Select(l => new ForecastMovement(l.Date, l.Amount, l.CategoryId))
+        var transactions = lines.Select(l => new ForecastMovement(l.Date, l.Amount, l.CategoryId, l.BudgetDate > period.End))
             // Un compte ouvert pendant l'horizon apporte son solde initial à sa date d'ouverture.
             .Concat(accounts.Where(a => a.InitialDate > period.Start && a.InitialDate <= horizonEnd)
                 .Select(a => new ForecastMovement(a.InitialDate, a.InitialBalance, null)))
             .ToList();
 
-        var scheduled = await ScheduledAsync(periods, accountIds, ct);
+        var scheduled = await ScheduledAsync(calculator, periods, accountIds, ct);
+
+        // Reçu ou payé d'avance pour une période suivante (R9) : dans le solde, mais pas dans le reste à vivre.
+        var laterMonth = calculator.FirstReferenceMonthFrom(period.End.AddDays(1));
+        var reserved = await db.BudgetLines(calculator)
+            .Where(x => x.ReferenceMonth != null && x.ReferenceMonth >= laterMonth && accountIds.Contains(x.AccountId) && x.Date <= today)
+            .SumAsync(x => x.Amount, ct);
 
         var categories = await db.Categories.AsNoTracking().ToListAsync(ct);
         var averages = settings.ForecastStrategy == ForecastStrategy.Average
@@ -74,7 +80,7 @@ public sealed class ForecastService(AppDbContext db, TimeProvider clock, IBudget
         var budgets = new List<List<ForecastBudget>>();
         foreach (var p in periods)
         {
-            budgets.Add(book is not null ? await BudgetRemaindersAsync(book, p, today, ct) : await AverageRemaindersAsync(categories, averages!, p, ct));
+            budgets.Add(book is not null ? await BudgetRemaindersAsync(book, p, today, ct) : await AverageRemaindersAsync(categories, calculator, averages!, p, ct));
         }
 
         var scenarios = scenarioIds is { Count: > 0 } ? await ScenarioMovementsAsync(scenarioIds, accountIds, today, horizonEnd, ct) : null;
@@ -97,7 +103,8 @@ public sealed class ForecastService(AppDbContext db, TimeProvider clock, IBudget
                 scheduled[i + 1].Movements,
                 scheduled[i + 1].ByCategory,
                 budgets[i + 1]))],
-            scenarios?.Movements));
+            scenarios?.Movements,
+            reserved));
         return new Forecast(
             calculator, period, [.. accountIds], settings.ForecastIncludesIncome, settings.ForecastStrategy, settings.ForecastAverageMonths,
             scenarios?.Ids ?? [], result);
@@ -131,7 +138,7 @@ public sealed class ForecastService(AppDbContext db, TimeProvider clock, IBudget
         {
             first = calculator.Previous(first);
         }
-        var (sums, _) = await BudgetEndpoints.ActualSumsAsync(db, first.Start, last.End, ct);
+        var (sums, _) = await BudgetEndpoints.ActualSumsAsync(db, calculator, first.Start, last.End, ct);
         return ByMainCategory(categories, sums)
             .Select(a => (a.Key, Average: Math.Round(a.Value / months, 2, MidpointRounding.AwayFromZero)))
             .Where(a => a.Average > 0)
@@ -140,9 +147,9 @@ public sealed class ForecastService(AppDbContext db, TimeProvider clock, IBudget
 
     /// <summary>Reste de la moyenne (F7) : moyenne − réalisé déjà saisi dans la période, par catégorie principale.</summary>
     private async Task<List<ForecastBudget>> AverageRemaindersAsync(
-        List<Domain.Categories.Category> categories, Dictionary<Guid, decimal> averages, Period period, CancellationToken ct)
+        List<Domain.Categories.Category> categories, PeriodCalculator calculator, Dictionary<Guid, decimal> averages, Period period, CancellationToken ct)
     {
-        var (sums, _) = await BudgetEndpoints.ActualSumsAsync(db, period.Start, period.End, ct);
+        var (sums, _) = await BudgetEndpoints.ActualSumsAsync(db, calculator, period.Start, period.End, ct);
         var actual = ByMainCategory(categories, sums);
         return [.. averages.Select(a => new ForecastBudget(a.Key, a.Value - actual.GetValueOrDefault(a.Key)))];
     }
@@ -170,42 +177,52 @@ public sealed class ForecastService(AppDbContext db, TimeProvider clock, IBudget
     /// <summary>
     /// Échéances restantes jusqu'à la fin de l'horizon, réparties par période : leur effet sur les comptes de la
     /// prévision, et leur somme par catégorie sur tous les comptes (un virement ne compte, en sortie, que par sa
-    /// catégorie d'épargne). Une échéance en retard appartient à la période en cours.
+    /// catégorie d'épargne). Une échéance en retard appartient à la période en cours. L'effet sur les comptes suit la
+    /// date de l'échéance ; la somme par catégorie, qui se retranche du budget restant, suit son mois budgétaire (R9) :
+    /// le salaire du 28 novembre compté en décembre couvre le budget de décembre, pas celui de novembre.
     /// </summary>
-    private async Task<List<ScheduledInPeriod>> ScheduledAsync(List<Period> periods, HashSet<Guid> accountIds, CancellationToken ct)
+    private async Task<List<ScheduledInPeriod>> ScheduledAsync(
+        PeriodCalculator calculator, List<Period> periods, HashSet<Guid> accountIds, CancellationToken ct)
     {
         var horizonEnd = periods[^1].End;
         var recurrences = await db.Recurrences.AsNoTracking().Include(r => r.Occurrences)
             .Where(r => r.StartDate <= horizonEnd)
             .ToListAsync(ct);
         var result = periods.Select(_ => new ScheduledInPeriod([], [])).ToList();
+        // Une date antérieure à la période en cours (échéance en retard) lui appartient.
+        int IndexOf(DateOnly date) => date <= periods[0].End ? 0 : periods.FindIndex(p => p.Contains(date));
         foreach (var recurrence in recurrences)
         {
             foreach (var occurrence in RecurrenceSchedule.Remaining(recurrence.Rule, recurrence.GenerateFrom, recurrence.States, horizonEnd))
             {
-                var index = occurrence.Date <= periods[0].End ? 0 : periods.FindIndex(p => p.Contains(occurrence.Date));
-                if (index < 0)
+                var index = IndexOf(occurrence.Date);
+                // Comme pour l'opération générée, un mois budgétaire décalé part de la date prévue (R9).
+                var budgetStart = recurrence.BudgetMonthOffset == 0
+                    ? occurrence.Date
+                    : calculator.Shift(calculator.For(occurrence.ScheduledDate), recurrence.BudgetMonthOffset).Start;
+                var budgetIndex = IndexOf(budgetStart);
+                if (index < 0 && budgetIndex < 0)
                 {
                     continue;
                 }
-                var target = result[index];
                 var sign = recurrence.ToAccountId is null ? 1 : -1;
                 // Une récurrence ventilée (E11) compte pour chacune de ses lignes.
                 foreach (var part in recurrence.Allocate(recurrence.Amount))
                 {
                     var outflow = sign * part.Amount;
-                    if (part.CategoryId is { } categoryId)
+                    if (part.CategoryId is { } categoryId && budgetIndex >= 0)
                     {
-                        target.ByCategory[categoryId] = target.ByCategory.GetValueOrDefault(categoryId) + outflow;
+                        var byCategory = result[budgetIndex].ByCategory;
+                        byCategory[categoryId] = byCategory.GetValueOrDefault(categoryId) + outflow;
                     }
-                    if (accountIds.Contains(recurrence.AccountId))
+                    if (accountIds.Contains(recurrence.AccountId) && index >= 0)
                     {
-                        target.Movements.Add(new ForecastMovement(occurrence.Date, outflow, part.CategoryId));
+                        result[index].Movements.Add(new ForecastMovement(occurrence.Date, outflow, part.CategoryId, budgetStart > periods[index].End));
                     }
                 }
-                if (recurrence.ToAccountId is { } toAccountId && accountIds.Contains(toAccountId))
+                if (recurrence.ToAccountId is { } toAccountId && accountIds.Contains(toAccountId) && index >= 0)
                 {
-                    target.Movements.Add(new ForecastMovement(occurrence.Date, recurrence.Amount, null));
+                    result[index].Movements.Add(new ForecastMovement(occurrence.Date, recurrence.Amount, null));
                 }
             }
         }

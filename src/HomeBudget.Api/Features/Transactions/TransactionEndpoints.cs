@@ -398,8 +398,8 @@ public static class TransactionEndpoints
 
         var ids = transactions.Select(t => t.Id).ToList();
         var attachments = await db.Attachments.AsNoTracking()
-            .Where(a => ids.Contains(a.TransactionId))
-            .GroupBy(a => a.TransactionId)
+            .Where(a => a.TransactionId != null && ids.Contains(a.TransactionId.Value))
+            .GroupBy(a => a.TransactionId!.Value)
             .Select(g => new { g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Key, x => x.Count);
 

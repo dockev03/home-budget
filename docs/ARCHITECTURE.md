@@ -121,7 +121,10 @@ HouseholdSettings          PeriodMode, PeriodStartDay, SafetyThreshold, Forecast
 Account                    Id, Name, Type{Checking,Savings,Investment,Cash,Credit,DeferredCard}, InitialBalance, InitialDate,
                            OwnerId?, Visibility{Shared,Private}, Color, Icon, IncludeInForecast, IncludeInNetWorth,
                            OverdraftThreshold, IsEmergencyFund (J3), HolderId? (K4, comptes partagés), IsArchived,
-                           DebitAccountId?, CardCutoffDay?, CardDebitDay? (A10, cartes à débit différé seulement)
+                           DebitAccountId?, CardCutoffDay?, CardDebitDay? (A10, cartes à débit différé seulement),
+                           BankName?, BankHolderName?, Iban? (normalisé, clé vérifiée), Bic?, BankAddress? (A11)
+AccountLogo                AccountId (clé), ContentType, Content (≤ 128 Kio), UpdatedAt   (A11 ; à part du compte pour
+                           ne pas changer sa version ; visibilité du compte, R8)
 CardStatement              AccountId (carte), CycleEnd, DebitDate, Amount, TransferId?   (A10 ; unique par carte et
                            arrêté ; visibilité de la carte, R8)
 AccountValuation           AccountId, Date, Value, Note   (A7 ; unique par compte et date ; visibilité du compte, R8)
@@ -154,7 +157,9 @@ TransactionLine            Id, TransactionId, CategoryId?, Amount, Memo,
 TransactionLineTag         LineId, TagId
 TransactionChange          TransactionId, At, UserId, UserName, Changes(JSON avant/après)   (B13)
 TransactionLink            SourceId, TargetId, Type{Refund,Advance}, ExpectedAmount?   (B11, B12, P4)
-Attachment                 Id, TransactionId, FileName, ContentType, Size, Sha256   (B7 ; visibilité de l'opération, R8)
+Attachment                 Id, TransactionId? | AccountId?, FileName, ContentType, Size, Sha256   (B7 pièce jointe
+                           d'une opération, ou A11 document d'un compte : exactement l'un des deux, contrainte
+                           CK_Attachments_Owner ; supprimée avec son parent ; visibilité de son parent, R8)
 
 Recurrence                 Id, AccountId, Label, PayeeId?, Frequency{Day,Week,Month,Year}, Interval,
                            StartDate, EndDate?, MaxOccurrences?, Mode{Auto,Confirm}, Tolerance,
@@ -284,7 +289,14 @@ Il n'y a pas d'éditeur de règles. L'appli apprend des corrections :
   - 10 Mo maximum, 20 par opération ; le fichier est envoyé tel quel dans le corps (pas de multipart) et écrit en flux, avec calcul de l'empreinte ;
   - servies en `Content-Disposition: attachment`, sauf les images JPEG, PNG et WebP, avec `nosniff` et une CSP `default-src 'none'; sandbox` ;
   - jamais exécutées, jamais gardées par le service worker ;
+  - les documents d'un compte (A11, `GET/POST /api/accounts/{id}/documents`) suivent les mêmes règles, 20 par compte ; ils peuvent porter l'IBAN : jamais servis à un jeton d'accès (404 sur `/api/attachments/{id}` pour un document de compte) ;
   - un fichier partagé par deux opérations n'est stocké qu'une fois ; il est effacé quand plus aucune pièce jointe ne l'utilise (aussitôt, ou par le nettoyage quotidien après suppression de l'opération).
+- **Coordonnées bancaires** (A11, `BankDetails`, `BankDetailsEndpoints`) :
+  - IBAN normalisé (majuscules, sans espace) et vérifié sans bibliothèque : format, longueur par pays (registre SWIFT), clé modulo 97 (ISO 13616) ; BIC de 8 ou 11 caractères (ISO 9362), du même pays que l'IBAN (territoires français acceptés avec un IBAN FR) ; RIB français (banque, guichet, compte, clé) déduit d'un IBAN FR ou MC, jamais stocké ;
+  - l'IBAN complet n'est servi que par `GET /api/accounts/{id}/bank` (`PUT` avec If-Match sur la version du compte) ; la liste des comptes n'en donne que les 4 derniers caractères (`ibanLast4`) et le nom de la banque. L'interface le masque jusqu'au clic sur l'œil ;
+  - ni l'audit, ni les webhooks, ni les exports ne contiennent les coordonnées ;
+  - logo : `GET/PUT/DELETE /api/accounts/{id}/logo`, JPEG, PNG ou WebP reconnu sur ses premiers octets, 128 Kio au plus ; le navigateur le réduit à 128 pixels, proportions et transparence conservées. Pas de logo récupéré sur Internet : aucune requête sortante ne révèle les banques du foyer ;
+  - sauvegarde : format 18 (coordonnées dans les comptes, logos en base 64, documents dans la liste des pièces jointes ; l'IBAN et le BIC sont revérifiés à la restauration).
 - **API publique** (I5) : voir §6.10.
 - **Secrets** (clés VAPID, SMTP) : uniquement en variables d'environnement. Les clés de protection des données ASP.NET sont stockées dans `/data/keys`.
 
@@ -293,7 +305,7 @@ Il n'y a pas d'éditeur de règles. L'appli apprend des corrections :
 - **Tâche `BackupWorker`**, chaque nuit :
   1. un instantané cohérent de la base avec `VACUUM INTO '/data/backups/homebudget-AAAAMMJJ.db'` ;
   2. une rotation selon `BACKUP_KEEP_DAILY`, `_WEEKLY` et `_MONTHLY`.
-- **Pièces jointes** : elles ne sont jamais modifiées (nommées par empreinte), donc le dossier `attachments/` peut être copié tel quel. La sauvegarde JSON (format 14) en contient la liste ; les fichiers sont exportés à part dans une archive ZIP (`GET /api/backups/attachments`), réimportable (`POST`), qui n'ajoute que les fichiers manquants dont l'empreinte correspond au nom.
+- **Pièces jointes** : elles ne sont jamais modifiées (nommées par empreinte), donc le dossier `attachments/` peut être copié tel quel. La sauvegarde JSON (format 14, documents des comptes depuis le format 18) en contient la liste ; les fichiers sont exportés à part dans une archive ZIP (`GET /api/backups/attachments`), réimportable (`POST`), qui n'ajoute que les fichiers manquants dont l'empreinte correspond au nom.
 - **Recommandation** : synchroniser `/data/backups` et `/data/attachments` vers un NAS ou un stockage hors de la machine (en dehors de l'appli).
 - **Export et restauration JSON** depuis l'interface (administrateurs), avec un audit et une confirmation.
 - **Avant une migration** : au démarrage, si la base existe et que des migrations sont en attente, un instantané `avant-migration-AAAAMMJJ-HHmmss.db` est fait dans `/data/backups` avant de les appliquer. Si l'instantané échoue (disque plein, droits), rien n'est migré et l'application ne démarre pas. Comme `avant-restauration-…`, ces fichiers échappent à la rotation : les supprimer à la main une fois la nouvelle version validée.
@@ -338,7 +350,7 @@ Il n'y a pas d'éditeur de règles. L'appli apprend des corrections :
 
 - **Authentification** : un schéma de sélection (`HomeBudget`) envoie une requête portant `Authorization: Bearer` vers `ApiTokenAuthenticationHandler`, les autres vers le cookie de session. Un jeton invalide n'est jamais complété par le cookie.
 - **Jetons** : `hb_` + 32 octets aléatoires (base64url), montrés une fois, stockés en SHA-256. Le principal du jeton porte l'identifiant de l'utilisateur (R8, auteur K2 et audit inchangés) et un rôle réduit : `Member` pour un jeton en écriture d'un utilisateur qui peut écrire, `ReadOnly` sinon. Jamais `Admin`.
-- **Limites** (`ApiTokenRestrictionMiddleware`) : un jeton est refusé (403) sur `/api/auth`, `/api/account`, `/api/setup`, `/api/users`, `/api/invitations`, `/api/backups`, `/api/audit`, `/api/tokens`, `/api/webhooks`, `/api/notifications` et `/api/docs` ; un jeton en lecture n'envoie que des GET. Pas de contrôle anti-CSRF ni d'obligation de 2FA : pas de cookie, et un site tiers ne peut pas ajouter l'en-tête `Authorization`. Débit limité par jeton (limiteur global, partitionné par l'empreinte de l'en-tête).
+- **Limites** (`ApiTokenRestrictionMiddleware`) : un jeton est refusé (403) sur `/api/auth`, `/api/account`, `/api/setup`, `/api/users`, `/api/invitations`, `/api/backups`, `/api/audit`, `/api/tokens`, `/api/webhooks`, `/api/notifications` et `/api/docs`, ainsi que sur `/api/accounts/{id}/bank` et `/api/accounts/{id}/documents` (IBAN et RIB, A11) ; un jeton en lecture n'envoie que des GET. Pas de contrôle anti-CSRF ni d'obligation de 2FA : pas de cookie, et un site tiers ne peut pas ajouter l'en-tête `Authorization`. Débit limité par jeton (limiteur global, partitionné par l'empreinte de l'en-tête).
 - **Webhooks** : `WebhookEventInterceptor` met en file (`WebhookDelivery`) les opérations créées, modifiées ou supprimées et les imports terminés, dans la transaction de la modification, pour chaque webhook actif abonné, filtrés selon ce que voit son propriétaire (R8). `WebhookWorker` les envoie (`WebhookDispatcher`), signés `sha256=HMAC(secret, "{timestamp}.{corps}")`. Nouvelles tentatives à 1 min, 5 min, 30 min, 2 h et 12 h ; désactivation après 5 envois abandonnés à la suite.
 - **Appels sortants** : client HTTP sans proxy ni redirection, délai de 10 s, et `ConnectCallback` qui vérifie chaque adresse **après la résolution DNS** (`WebhookAddressPolicy`) : boucle locale, link-local (métadonnées cloud), adresses non spécifiées et multicast toujours refusés ; réseaux privés selon `HB__Webhooks__AllowPrivateNetworks`.
 

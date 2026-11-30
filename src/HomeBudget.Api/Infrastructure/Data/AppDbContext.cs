@@ -142,6 +142,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
 
     public DbSet<UserAvatar> UserAvatars => Set<UserAvatar>();
 
+    public DbSet<AccountLogo> AccountLogos => Set<AccountLogo>();
+
     public DbSet<WebhookDelivery> WebhookDeliveries => Set<WebhookDelivery>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
@@ -299,6 +301,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
             e.Property(a => a.Name).HasMaxLength(100);
             e.Property(a => a.Color).HasMaxLength(16);
             e.Property(a => a.Icon).HasMaxLength(40);
+            e.Property(a => a.BankName).HasMaxLength(BankDetails.MaxBankNameLength);
+            e.Property(a => a.BankHolderName).HasMaxLength(BankDetails.MaxHolderNameLength);
+            e.Property(a => a.Iban).HasMaxLength(BankDetails.MaxIbanLength);
+            e.Property(a => a.Bic).HasMaxLength(BankDetails.MaxBicLength);
+            e.Property(a => a.BankAddress).HasMaxLength(BankDetails.MaxAddressLength);
             e.HasOne<AppUser>().WithMany().HasForeignKey(a => a.OwnerId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<AppUser>().WithMany().HasForeignKey(a => a.HolderId).OnDelete(DeleteBehavior.SetNull);
             // Carte à débit différé (A10) : son compte courant ne se supprime pas tant qu'elle y est rattachée.
@@ -313,6 +320,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
         {
             e.Property(u => u.DisplayName).HasMaxLength(AppUser.MaxDisplayNameLength);
             e.Ignore(u => u.Name);
+        });
+
+        builder.Entity<AccountLogo>(e =>
+        {
+            e.HasKey(l => l.AccountId);
+            e.Property(l => l.ContentType).HasMaxLength(AccountLogo.MaxContentTypeLength);
+            e.HasOne<Account>().WithOne().HasForeignKey<AccountLogo>(l => l.AccountId).OnDelete(DeleteBehavior.Cascade);
+            // Le logo suit la visibilité de son compte (R8).
+            e.HasQueryFilter(l => SeesAllAccounts || Accounts.Any(a => a.Id == l.AccountId));
         });
 
         builder.Entity<UserAvatar>(e =>
@@ -374,9 +390,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
             // Les pièces jointes (B7) disparaissent avec leur opération et suivent sa visibilité (R8) ;
             // le fichier, partagé par empreinte, est effacé quand plus aucune ne l'utilise.
             e.HasOne<Transaction>().WithMany().HasForeignKey(a => a.TransactionId).OnDelete(DeleteBehavior.Cascade);
+            // Documents d'un compte (A11) : supprimés avec lui, et visibles seulement si le compte l'est.
+            e.HasOne<Account>().WithMany().HasForeignKey(a => a.AccountId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable(t => t.HasCheckConstraint(
+                "CK_Attachments_Owner", "(\"TransactionId\" IS NULL) <> (\"AccountId\" IS NULL)"));
             e.HasIndex(a => a.TransactionId);
+            e.HasIndex(a => a.AccountId);
             e.HasIndex(a => a.Sha256);
-            e.HasQueryFilter(a => SeesAllAccounts || Transactions.Any(t => t.Id == a.TransactionId));
+            e.HasQueryFilter(a => SeesAllAccounts
+                || (a.TransactionId != null && Transactions.Any(t => t.Id == a.TransactionId))
+                || (a.AccountId != null && Accounts.Any(c => c.Id == a.AccountId)));
         });
 
         // API publique (I5) : jetons personnels et webhooks, supprimés avec leur utilisateur.

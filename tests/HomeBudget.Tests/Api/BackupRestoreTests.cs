@@ -277,7 +277,7 @@ public sealed class BackupRestoreTests
 
         var document = JsonNode.Parse(backup)!;
         document["format"]!.GetValue<string>().ShouldBe("home-budget-backup");
-        document["formatVersion"]!.GetValue<int>().ShouldBe(17);
+        document["formatVersion"]!.GetValue<int>().ShouldBe(18);
         document["cardStatements"]!.AsArray().Count(s => s!["amount"]!.GetValue<decimal>() == 42.5m).ShouldBe(1);
         document["accounts"]!.AsArray().Count(a => a!["debitAccountId"] is not null && a["cardDebitDay"]!.GetValue<int>() == 5).ShouldBe(1);
         document["savingsRates"]!.AsArray().Select(r => r!["annualRate"]!.GetValue<decimal>()).Order().ShouldBe([1.5m, 1.6125m]);

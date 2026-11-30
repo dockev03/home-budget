@@ -55,6 +55,7 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
         var reports = await db.SavedReports.AsNoTracking().OrderBy(r => r.Id).ToListAsync(ct);
         var attachments = await db.Attachments.AsNoTracking().OrderBy(a => a.Id).ToListAsync(ct);
         var declarations = await db.ChildcareDeclarations.AsNoTracking().OrderBy(d => d.Id).ToListAsync(ct);
+        var logos = await db.AccountLogos.AsNoTracking().OrderBy(l => l.AccountId).ToListAsync(ct);
 
         return new BackupDocument(
             BackupDocument.FormatName,
@@ -68,7 +69,7 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
             [.. accounts.Select(a => new BackupAccount(
                 a.Id, a.Name, a.Type, a.InitialBalance, a.InitialDate, a.OwnerId, a.Visibility, a.Color, a.Icon,
                 a.IncludeInForecast, a.IncludeInNetWorth, a.OverdraftThreshold, a.IsArchived, a.SortOrder, AuditOf(a), a.IsEmergencyFund, a.HolderId,
-                a.DebitAccountId, a.CardCutoffDay, a.CardDebitDay))],
+                a.DebitAccountId, a.CardCutoffDay, a.CardDebitDay, a.BankName, a.BankHolderName, a.Iban, a.Bic, a.BankAddress))],
             [.. categories.Select(c => new BackupCategory(
                 c.Id, c.ParentId, c.Name, c.Kind, c.Color, c.Icon, c.SortOrder, c.IsArchived, AuditOf(c), c.ExcludeFromSplit, c.CarryOverSince, c.FamilyRole))],
             [.. payees.Select(p => new BackupPayee(p.Id, p.Name, AuditOf(p), p.Reimburser))],
@@ -109,14 +110,15 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
             [.. shares.Select(m => new BackupMemberShare(m.Id, m.UserId, m.Percent, AuditOf(m), m.ExcludeFromSplit))],
             [.. reports.Select(r => new BackupSavedReport(
                 r.Id, r.Name, r.GroupBy, r.Range, r.From, r.To, r.AccountIds, r.CategoryIds, r.PayeeIds, r.TagIds, r.Kinds, r.IncludeTransfers, AuditOf(r)))],
-            [.. attachments.Select(a => new BackupAttachment(a.Id, a.TransactionId, a.FileName, a.ContentType, a.Size, a.Sha256, AuditOf(a)))],
+            [.. attachments.Select(a => new BackupAttachment(a.Id, a.TransactionId, a.FileName, a.ContentType, a.Size, a.Sha256, AuditOf(a), a.AccountId))],
             [.. declarations.Select(d => new BackupChildcareDeclaration(
                 d.Id, d.Year, d.Month, d.PayeeId, d.ActivityDays, d.NormalHours, d.ExtraHours, d.OvertimeHours, d.PaidLeaveDays,
                 d.NetHourlyRate, d.NetSalary, d.MaintenanceAllowance, d.MealAllowance, d.MileageAllowance, d.Advance, d.LongCareDays,
                 d.DisabledChildCare, d.IsContractEnd, d.ContractEndDate, d.PrecariousnessAllowance, d.PaidLeaveCompensation,
                 d.NoticeCompensation, d.TerminationAllowance, d.Contributions, d.CoveredContributions, d.CmgEntitlement, AuditOf(d)))],
             [.. savingsRates.Select(r => new BackupSavingsRate(r.Id, r.AccountId, r.EffectiveFrom, r.AnnualRate, AuditOf(r)))],
-            [.. cardStatements.Select(s => new BackupCardStatement(s.Id, s.AccountId, s.CycleEnd, s.DebitDate, s.Amount, s.TransferId))]);
+            [.. cardStatements.Select(s => new BackupCardStatement(s.Id, s.AccountId, s.CycleEnd, s.DebitDate, s.Amount, s.TransferId))],
+            [.. logos.Select(l => new BackupAccountLogo(l.AccountId, l.ContentType, l.Content, l.UpdatedAt))]);
     }
 
     /// <summary>
@@ -150,6 +152,8 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
         await db.ChildcareDeclarations.ExecuteDeleteAsync(ct);
         // Remplacées quelle que soit la version ; les fichiers restent sur le disque (nettoyés s'ils ne servent plus).
         await db.Attachments.ExecuteDeleteAsync(ct);
+        // Remplacés quelle que soit la version : une sauvegarde antérieure à la v18 n'en contient pas.
+        await db.AccountLogos.ExecuteDeleteAsync(ct);
         // Remplacés quelle que soit la version : une sauvegarde antérieure à la v8 n'en contient pas.
         await db.Loans.ExecuteDeleteAsync(ct);
         // Remplacés quelle que soit la version : une sauvegarde antérieure à la v13 n'en contient pas.
@@ -236,6 +240,11 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
                 DebitAccountId = a.DebitAccountId,
                 CardCutoffDay = a.CardCutoffDay,
                 CardDebitDay = a.CardDebitDay,
+                BankName = a.BankName,
+                BankHolderName = a.BankHolderName,
+                Iban = a.Iban,
+                Bic = a.Bic,
+                BankAddress = a.BankAddress,
             }, a.Audit));
         }
 
@@ -570,11 +579,23 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
             {
                 Id = a.Id,
                 TransactionId = a.TransactionId,
+                AccountId = a.AccountId,
                 FileName = a.FileName!,
                 ContentType = a.ContentType!,
                 Size = a.Size,
                 Sha256 = a.Sha256!,
             }, a.Audit));
+        }
+
+        foreach (var l in (document.AccountLogos ?? []).OfType<BackupAccountLogo>())
+        {
+            db.AccountLogos.Add(new Domain.Accounts.AccountLogo
+            {
+                AccountId = l.AccountId,
+                ContentType = l.ContentType!,
+                Content = l.Content!,
+                UpdatedAt = l.UpdatedAt,
+            });
         }
 
         foreach (var d in (document.ChildcareDeclarations ?? []).OfType<BackupChildcareDeclaration>())

@@ -50,11 +50,12 @@ public sealed record BackupDocument(
     List<BackupAttachment?>? Attachments = null,
     List<BackupChildcareDeclaration?>? ChildcareDeclarations = null,
     List<BackupSavingsRate?>? SavingsRates = null,
-    List<BackupCardStatement?>? CardStatements = null)
+    List<BackupCardStatement?>? CardStatements = null,
+    List<BackupAccountLogo?>? AccountLogos = null)
 {
     public const string FormatName = "home-budget-backup";
 
-    public const int CurrentVersion = 17;
+    public const int CurrentVersion = 18;
 
     /// <summary>Version 1 : sans profils ni historique d'import (étapes 1 à 4), toujours restaurable.</summary>
     public const int MinVersion = 1;
@@ -115,6 +116,12 @@ public sealed record BackupDocument(
     /// Avant, le lien de l'opération est reporté sur toutes ses lignes.
     /// </summary>
     public const int LineReimbursementsVersion = 17;
+
+    /// <summary>
+    /// Version 18 : coordonnées bancaires et logo des comptes, documents rattachés à un compte (A11). Les fichiers des
+    /// documents sont dans l'archive des pièces jointes, comme ceux des opérations.
+    /// </summary>
+    public const int BankDetailsVersion = 18;
 }
 
 /// <summary>Traçabilité (K2) et version de concurrence, conservées à la restauration.</summary>
@@ -156,7 +163,15 @@ public sealed record BackupAccount(
     Guid? HolderId = null,
     Guid? DebitAccountId = null,
     int? CardCutoffDay = null,
-    int? CardDebitDay = null);
+    int? CardDebitDay = null,
+    string? BankName = null,
+    string? BankHolderName = null,
+    string? Iban = null,
+    string? Bic = null,
+    string? BankAddress = null);
+
+/// <summary>Logo d'un compte (A11), image JPEG, PNG ou WebP encodée en base 64.</summary>
+public sealed record BackupAccountLogo(Guid AccountId, string? ContentType, byte[]? Content, DateTimeOffset UpdatedAt);
 
 /// <summary>Conditions d'un crédit (A8).</summary>
 public sealed record BackupLoan(
@@ -254,8 +269,9 @@ public sealed record BackupProvision(
 public sealed record BackupTransactionChange(Guid Id, Guid TransactionId, DateTimeOffset At, Guid? UserId, string? Changes);
 
 /// <summary>Pièce jointe d'une opération (B7) : description seule, le fichier est dans l'archive des pièces jointes.</summary>
+/// <summary>Pièce jointe d'une opération (B7) ou, à partir de la v18, document d'un compte (A11) : l'un ou l'autre.</summary>
 public sealed record BackupAttachment(
-    Guid Id, Guid TransactionId, string? FileName, string? ContentType, long Size, string? Sha256, BackupAudit? Audit);
+    Guid Id, Guid? TransactionId, string? FileName, string? ContentType, long Size, string? Sha256, BackupAudit? Audit, Guid? AccountId = null);
 
 /// <summary>Scénario « et si… » (F5).</summary>
 public sealed record BackupScenario(Guid Id, string? Name, bool IsActive, BackupAudit? Audit);

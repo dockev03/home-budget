@@ -58,7 +58,9 @@ public static class AccountEndpoints
         Guid? HolderId = null,
         Guid? DebitAccountId = null,
         [property: Range(DeferredCardCycle.MinDay, DeferredCardCycle.MaxDay)] int? CardCutoffDay = null,
-        [property: Range(DeferredCardCycle.MinDay, DeferredCardCycle.MaxDay)] int? CardDebitDay = null);
+        [property: Range(DeferredCardCycle.MinDay, DeferredCardCycle.MaxDay)] int? CardDebitDay = null,
+        [property: Range(0, 999_999_999)] decimal? SavingsMinimumBalance = null,
+        [property: Range(0, 999_999_999)] decimal? SavingsCeiling = null);
 
     /// <param name="HolderId">Titulaire d'un compte partagé (K4) ; null pour un compte joint ou privé.</param>
     /// <param name="RemainingPrincipal">Capital restant dû aujourd'hui d'un compte de crédit dont les conditions sont saisies (A8).</param>
@@ -76,6 +78,11 @@ public static class AccountEndpoints
     /// <param name="BankName">Nom de la banque (A11).</param>
     /// <param name="IbanLast4">Quatre derniers caractères de l'IBAN (A11) ; l'IBAN complet est servi par /bank.</param>
     /// <param name="LogoUpdatedAt">Date du logo du compte (A11), null sans logo : ajoutée à son adresse (v).</param>
+    /// <param name="SavingsMinimumBalance">Livret (A12) : solde minimum à conserver.</param>
+    /// <param name="SavingsCeiling">Livret (A12) : plafond des versements, hors intérêts.</param>
+    /// <param name="CeilingRemaining">
+    /// Livret avec plafond (A12) : versements encore possibles aujourd'hui, plafond moins solde réel, jamais négatif.
+    /// </param>
     public sealed record AccountDto(
         Guid Id,
         string Name,
@@ -108,7 +115,10 @@ public static class AccountEndpoints
         decimal? AvailableBalance,
         string? BankName,
         string? IbanLast4,
-        DateTimeOffset? LogoUpdatedAt);
+        DateTimeOffset? LogoUpdatedAt,
+        decimal? SavingsMinimumBalance,
+        decimal? SavingsCeiling,
+        decimal? CeilingRemaining);
 
     public sealed record AccountList(IReadOnlyList<AccountDto> Items, decimal NetWorth);
 
@@ -267,6 +277,9 @@ public static class AccountEndpoints
         account.DebitAccountId = isCard ? request.DebitAccountId : null;
         account.CardCutoffDay = isCard ? request.CardCutoffDay : null;
         account.CardDebitDay = isCard ? request.CardDebitDay : null;
+        var isSavings = request.Type == AccountType.Savings;
+        account.SavingsMinimumBalance = isSavings ? request.SavingsMinimumBalance : null;
+        account.SavingsCeiling = isSavings ? request.SavingsCeiling : null;
     }
 
     /// <summary>Un compte privé n'a pas de titulaire : il est déjà à son propriétaire, et hors de la répartition (K4, R8).</summary>
@@ -315,6 +328,7 @@ public static class AccountEndpoints
         {
             errors["type"] = ["Des cartes à débit différé sont rattachées à ce compte courant."];
         }
+        ValidateSavingsLimits(request, errors);
         if (request.HolderId is { } holderId && holderId != existing?.HolderId && !await db.Users.AnyAsync(u => u.Id == holderId && u.IsActive))
         {
             errors["holderId"] = ["Titulaire inconnu ou désactivé."];
@@ -325,6 +339,38 @@ public static class AccountEndpoints
             errors["initialDate"] = ["Des opérations sont antérieures à cette date."];
         }
         return errors.Count == 0 ? null : TypedResults.ValidationProblem(errors);
+    }
+
+    /// <summary>Livret (A12) : minimum et plafond réservés à l'épargne, en centimes, minimum au plus égal au plafond.</summary>
+    private static void ValidateSavingsLimits(AccountRequest request, Dictionary<string, string[]> errors)
+    {
+        if (request.Type != AccountType.Savings)
+        {
+            if (request.SavingsMinimumBalance is not null || request.SavingsCeiling is not null)
+            {
+                errors["savingsCeiling"] = ["Seul un compte d'épargne a un solde minimum et un plafond."];
+            }
+            return;
+        }
+        if (request.SavingsMinimumBalance is { } minimum && decimal.Round(minimum, 2) != minimum)
+        {
+            errors["savingsMinimumBalance"] = ["Le montant a au plus 2 décimales."];
+        }
+        if (request.SavingsCeiling is { } ceiling)
+        {
+            if (decimal.Round(ceiling, 2) != ceiling)
+            {
+                errors["savingsCeiling"] = ["Le montant a au plus 2 décimales."];
+            }
+            else if (ceiling == 0)
+            {
+                errors["savingsCeiling"] = ["Le plafond doit être positif ; laissez-le vide s'il n'y en a pas."];
+            }
+            else if (request.SavingsMinimumBalance is { } min && min > ceiling)
+            {
+                errors["savingsMinimumBalance"] = ["Le solde minimum dépasse le plafond."];
+            }
+        }
     }
 
     /// <summary>Carte à débit différé (A10) : compte courant de type courant, visible, distinct, et jours valides.</summary>
@@ -413,6 +459,9 @@ public static class AccountEndpoints
             hasCards ? balance.Current + pending : null,
             a.BankName,
             BankDetails.Last4(a.Iban),
-            logos.TryGetValue(a.Id, out var logo) ? logo : null);
+            logos.TryGetValue(a.Id, out var logo) ? logo : null,
+            a.SavingsMinimumBalance,
+            a.SavingsCeiling,
+            a.SavingsCeiling is { } ceiling ? Math.Max(0, ceiling - balance.Current) : null);
     }
 }

@@ -62,6 +62,7 @@ Légende des lots (détail en §6) : **L1** = MVP cœur · **L2** = import et au
 | A9 | Rémunération des livrets : taux paramétrable et changements de taux programmés → intérêts acquis à ce jour et estimés au 31 décembre, calculés par quinzaine | L4 |
 | A10 | Carte à débit différé rattachée à un compte courant (jours d'arrêté et de débit) : achats saisis sur la carte à leur date, débit mensuel automatique de l'encours sur le compte courant, deux soldes (réel et disponible = réel − encours non débité), prévision sur le solde disponible | L4 |
 | A11 | Banque d'un compte : logo (image envoyée, réduite par le navigateur), coordonnées bancaires (banque, titulaire, IBAN à clé vérifiée, BIC, adresse de l'agence ; RIB déduit d'un IBAN français) et documents rattachés (RIB, contrat, conditions : JPEG, PNG, WebP, HEIC ou PDF). IBAN masqué par défaut (4 derniers caractères), jamais servi à l'API publique ni aux exports | L5 |
+| A12 | Livrets : solde minimum et plafond des versements (hors intérêts) paramétrables ; dans la liste des comptes, jauge de remplissage et place restante avant le plafond (plafond − solde réel, jamais négative : les intérêts capitalisés peuvent le dépasser), repère « sous le minimum » | L5 |
 
 ### B. Opérations
 

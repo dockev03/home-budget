@@ -55,7 +55,7 @@ public sealed record BackupDocument(
 {
     public const string FormatName = "home-budget-backup";
 
-    public const int CurrentVersion = 18;
+    public const int CurrentVersion = 19;
 
     /// <summary>Version 1 : sans profils ni historique d'import (étapes 1 à 4), toujours restaurable.</summary>
     public const int MinVersion = 1;
@@ -122,6 +122,9 @@ public sealed record BackupDocument(
     /// documents sont dans l'archive des pièces jointes, comme ceux des opérations.
     /// </summary>
     public const int BankDetailsVersion = 18;
+
+    /// <summary>Version 19 : solde minimum et plafond des livrets (A12).</summary>
+    public const int SavingsLimitsVersion = 19;
 }
 
 /// <summary>Traçabilité (K2) et version de concurrence, conservées à la restauration.</summary>
@@ -168,7 +171,9 @@ public sealed record BackupAccount(
     string? BankHolderName = null,
     string? Iban = null,
     string? Bic = null,
-    string? BankAddress = null);
+    string? BankAddress = null,
+    decimal? SavingsMinimumBalance = null,
+    decimal? SavingsCeiling = null);
 
 /// <summary>Logo d'un compte (A11), image JPEG, PNG ou WebP encodée en base 64.</summary>
 public sealed record BackupAccountLogo(Guid AccountId, string? ContentType, byte[]? Content, DateTimeOffset UpdatedAt);

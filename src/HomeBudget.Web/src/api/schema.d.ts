@@ -9835,6 +9835,12 @@ export interface components {
             ibanLast4: null | string;
             /** Format: date-time */
             logoUpdatedAt: null | string;
+            /** Format: double */
+            savingsMinimumBalance: null | number;
+            /** Format: double */
+            savingsCeiling: null | number;
+            /** Format: double */
+            ceilingRemaining: null | number;
         };
         AccountList: {
             items: components["schemas"]["AccountDto"][];
@@ -9867,6 +9873,10 @@ export interface components {
             cardCutoffDay?: null | number;
             /** Format: int32 */
             cardDebitDay?: null | number;
+            /** Format: double */
+            savingsMinimumBalance?: null | number;
+            /** Format: double */
+            savingsCeiling?: null | number;
         };
         /** @enum {unknown} */
         AccountType: "Checking" | "Savings" | "Investment" | "Cash" | "Credit" | "DeferredCard";
@@ -10064,6 +10074,10 @@ export interface components {
             iban?: null | string;
             bic?: null | string;
             bankAddress?: null | string;
+            /** Format: double */
+            savingsMinimumBalance?: null | number;
+            /** Format: double */
+            savingsCeiling?: null | number;
         };
         BackupAccountLogo: {
             /** Format: uuid */

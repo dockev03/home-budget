@@ -122,7 +122,8 @@ Account                    Id, Name, Type{Checking,Savings,Investment,Cash,Credi
                            OwnerId?, Visibility{Shared,Private}, Color, Icon, IncludeInForecast, IncludeInNetWorth,
                            OverdraftThreshold, IsEmergencyFund (J3), HolderId? (K4, comptes partagés), IsArchived,
                            DebitAccountId?, CardCutoffDay?, CardDebitDay? (A10, cartes à débit différé seulement),
-                           BankName?, BankHolderName?, Iban? (normalisé, clé vérifiée), Bic?, BankAddress? (A11)
+                           BankName?, BankHolderName?, Iban? (normalisé, clé vérifiée), Bic?, BankAddress? (A11),
+                           SavingsMinimumBalance?, SavingsCeiling? (A12, livrets seulement ; plafond hors intérêts)
 AccountLogo                AccountId (clé), ContentType, Content (≤ 128 Kio), UpdatedAt   (A11 ; à part du compte pour
                            ne pas changer sa version ; visibilité du compte, R8)
 CardStatement              AccountId (carte), CycleEnd, DebitDate, Amount, TransferId?   (A10 ; unique par carte et

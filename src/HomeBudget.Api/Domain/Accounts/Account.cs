@@ -82,6 +82,15 @@ public sealed class Account : AuditableEntity
     /// <summary>Coordonnées bancaires (A11) : adresse de l'agence, sur plusieurs lignes.</summary>
     public string? BankAddress { get; set; }
 
+    /// <summary>Livret (A12) : solde minimum à conserver sur le compte, null sans minimum.</summary>
+    public decimal? SavingsMinimumBalance { get; set; }
+
+    /// <summary>
+    /// Livret (A12) : plafond des versements, null sans plafond. Les intérêts capitalisés peuvent le dépasser, mais aucun
+    /// versement n'est alors possible.
+    /// </summary>
+    public decimal? SavingsCeiling { get; set; }
+
     public DeferredCardCycle? CardCycle =>
         Type == AccountType.DeferredCard && CardCutoffDay is { } cutoff && CardDebitDay is { } debit ? new DeferredCardCycle(cutoff, debit) : null;
 }

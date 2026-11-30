@@ -104,3 +104,28 @@ export function savingsSummary(account: {
   if (account.savingsRate == null || account.interestEarned == null) return null
   return `${formatRate(account.savingsRate)} · ${formatAmount(account.interestEarned)} d'intérêts acquis cette année`
 }
+
+/** Jauge du plafond d'un livret (A12) : remplissage, couleur et texte, ou null sans plafond. */
+export function ceilingGauge(account: {
+  balance: number
+  savingsCeiling?: number | null
+  ceilingRemaining?: number | null
+}): { percent: number; color: string; text: string } | null {
+  const ceiling = account.savingsCeiling
+  if (ceiling == null || ceiling <= 0 || account.ceilingRemaining == null) return null
+  const percent = Math.min(100, Math.max(0, (account.balance / ceiling) * 100))
+  // Les intérêts capitalisés peuvent porter le solde au-delà du plafond, mais plus aucun versement n'est possible.
+  if (account.ceilingRemaining <= 0) {
+    return { percent, color: 'success', text: `Plafond atteint (${formatAmount(ceiling)})` }
+  }
+  return {
+    percent,
+    color: percent >= 90 ? 'warning' : 'primary',
+    text: `${formatAmount(account.ceilingRemaining)} disponibles avant le plafond de ${formatAmount(ceiling)}`,
+  }
+}
+
+/** Livret sous son solde minimum (A12). */
+export function isBelowMinimum(account: { balance: number; savingsMinimumBalance?: number | null }): boolean {
+  return account.savingsMinimumBalance != null && account.balance < account.savingsMinimumBalance
+}

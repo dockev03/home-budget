@@ -17,6 +17,16 @@ public sealed class BackupRestoreTests
     {
         var checking = await admin.CreateAccountAsync("Courant", 1500m);
         var livret = await admin.CreateAccountAsync("Livret A", 200m, "Savings");
+        var livretJson = await admin.GetJsonAsync($"/api/accounts/{livret}");
+        (await admin.PutAsync($"/api/accounts/{livret}", new
+        {
+            name = "Livret A",
+            type = "Savings",
+            initialBalance = 200m,
+            initialDate = livretJson.GetProperty("initialDate").GetString(),
+            savingsMinimumBalance = 10m,
+            savingsCeiling = 22950m,
+        }, livretJson.Version())).EnsureSuccessStatusCode();
         var restaurants = await admin.CategoryIdAsync("Restaurants");
         var cinema = await admin.CreateCategoryAsync("Cinéma", "Variable", restaurants);
         var groceries = await admin.CategoryIdAsync("Courses");
@@ -277,7 +287,10 @@ public sealed class BackupRestoreTests
 
         var document = JsonNode.Parse(backup)!;
         document["format"]!.GetValue<string>().ShouldBe("home-budget-backup");
-        document["formatVersion"]!.GetValue<int>().ShouldBe(18);
+        document["formatVersion"]!.GetValue<int>().ShouldBe(19);
+        var limits = document["accounts"]!.AsArray().Single(a => a!["savingsCeiling"] is not null)!;
+        limits["savingsCeiling"]!.GetValue<decimal>().ShouldBe(22950m);
+        limits["savingsMinimumBalance"]!.GetValue<decimal>().ShouldBe(10m);
         document["cardStatements"]!.AsArray().Count(s => s!["amount"]!.GetValue<decimal>() == 42.5m).ShouldBe(1);
         document["accounts"]!.AsArray().Count(a => a!["debitAccountId"] is not null && a["cardDebitDay"]!.GetValue<int>() == 5).ShouldBe(1);
         document["savingsRates"]!.AsArray().Select(r => r!["annualRate"]!.GetValue<decimal>()).Order().ShouldBe([1.5m, 1.6125m]);

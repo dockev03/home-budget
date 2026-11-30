@@ -97,6 +97,12 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                     b.Property<Guid?>("OwnerId")
                         .HasColumnType("TEXT");
 
+                    b.Property<long?>("SavingsCeiling")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("SavingsMinimumBalance")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("SortOrder")
                         .HasColumnType("INTEGER");
 

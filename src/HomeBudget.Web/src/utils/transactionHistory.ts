@@ -14,7 +14,7 @@ const fieldTitles: Record<string, string> = {
   notes: 'Note',
   cleared: 'Pointage',
   reconciled: 'Rapprochement',
-  reimburses: 'Dépense remboursée',
+  reimburses: 'Dépense(s) remboursée(s)',
   advance: 'Avance',
   referenceMonth: 'Mois concerné',
   paymentMethod: 'Mode de paiement',

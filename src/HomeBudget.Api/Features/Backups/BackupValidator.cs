@@ -320,6 +320,7 @@ public static class BackupValidator
                 OptionalReference(where, "catégorie", line.CategoryId, categoryIds, errors);
                 Amount(where, line.Amount, errors);
                 Text(where, "mémo", line.Memo, 200, required: false, errors);
+                OptionalReference(where, "opération remboursée par une ligne", line.ReimbursesId, transactionIds, errors);
                 if (line.TagIds is { } lineTags)
                 {
                     if (lineTags.Count > Tag.MaxPerLine || lineTags.Distinct().Count() != lineTags.Count)

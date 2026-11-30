@@ -149,7 +149,8 @@ Transaction                Id, AccountId, Date, PayeeId?, Label, RawLabel?, Note
                            ImportBatchId?, ImportHash?, ReferenceMonth? (mois concerné, P2),
                            PaymentMethod?{Card,Check,DirectDebit,Transfer,Cash,PayPal,Wero,Other} (B14),
                            CheckNumber? (B15, chiffres seuls, chèque seulement)
-TransactionLine            Id, TransactionId, CategoryId?, Amount, Memo
+TransactionLine            Id, TransactionId, CategoryId?, Amount, Memo,
+                           ReimbursesId? (B11 : dépense remboursée par la ligne)
 TransactionLineTag         LineId, TagId
 TransactionChange          TransactionId, At, UserId, UserName, Changes(JSON avant/après)   (B13)
 TransactionLink            SourceId, TargetId, Type{Refund,Advance}, ExpectedAmount?   (B11, B12, P4)
@@ -237,6 +238,15 @@ Il n'y a pas d'éditeur de règles. L'appli apprend des corrections :
 - **Chèque en attente** = opération en mode chèque non pointée. Le pointage, manuel ou par l'import, vaut encaissement : pas de statut supplémentaire. `GET /api/checks/pending` donne la liste (ancienneté, fin de validité = date + 1 an + 8 jours), le total émis et reçu par compte, et les numéros manquants entre deux chèques émis du même chéquier (même longueur, au plus 10 manquants, sur 24 mois).
 - **Encaissement à l'import** : une ligne du relevé qui porte le numéro (zéros de tête ignorés) et le montant exact d'un chèque saisi du compte, non importé, daté au plus 3 jours après elle, prend le statut `CheckCashed`. Acceptée, elle pointe ce chèque (date d'émission, tiers et catégorie conservés) au lieu de créer une opération ; un chèque déjà rapproché n'en fait qu'un doublon probable.
 - Sauvegarde : format 15.
+
+### 6.3 ter Remboursements ventilés (B11, P4)
+
+- **Le lien est porté par la ligne** (`TransactionLine.ReimbursesId`) : un virement de la CPAM ou de la mutuelle qui couvre plusieurs dépenses est ventilé, une ligne par dépense remboursée (une ligne peut rester sans lien). Seule une ligne positive d'un revenu (hors virement) rembourse une dépense (hors virement).
+- **Montant remboursé** d'une dépense = somme des lignes liées ; coût net (B11) et reste à charge (P4) en découlent. Les lignes « santé » positives sans lien sont totalisées à part dans P4.
+- **`PUT /api/transactions/{id}/links`** : `lineReimbursesIds` (une dépense ou null par ligne, dans l'ordre) ; à défaut, `reimbursesId` s'applique à toutes les lignes. Modifier les lignes d'une opération reprend leurs liens par position ; si toutes les lignes remboursaient la même dépense, les lignes ajoutées la reprennent aussi.
+- **Lien de l'en-tête** (`Transaction.ReimbursesId`) : conservé et tenu à jour (la dépense commune à toutes les lignes liées, null si elles en remboursent plusieurs) pour qu'un retour à la version précédente reste possible ; il n'est lu par aucun calcul. La migration `LineReimbursements` recopie le lien de l'en-tête sur toutes les lignes ; la colonne pourra être supprimée dans une étape suivante.
+- **Historique** (B13) : le champ `reimburses` liste les dépenses remboursées, séparées par des virgules.
+- Sauvegarde : format 16 (lien par ligne) ; une sauvegarde antérieure reporte le lien de l'opération sur toutes ses lignes.
 
 ### 6.4 Hors ligne (L5)
 

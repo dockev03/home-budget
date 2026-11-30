@@ -549,7 +549,7 @@ public static class FamilyEndpoints
         var roles = await RolesAsync(db, ct);
         var healthIds = roles.Values.Where(r => r.Role == FamilyRole.Health).Select(r => r.Category.Id).ToList();
         var lines = await db.TransactionLines.AsNoTracking()
-            .Join(db.Transactions, l => l.TransactionId, t => t.Id, (l, t) => new { l.CategoryId, l.Amount, t.Id, t.Date, t.Label, t.PayeeId, t.ReimbursesId })
+            .Join(db.Transactions, l => l.TransactionId, t => t.Id, (l, t) => new { l.CategoryId, l.Amount, l.ReimbursesId, t.Id, t.Date, t.Label, t.PayeeId })
             .Where(x => x.Date >= start && x.Date <= end && x.CategoryId != null && healthIds.Contains(x.CategoryId.Value))
             .ToListAsync(ct);
         var byTransaction = lines.GroupBy(x => x.Id).Select(g => new
@@ -558,18 +558,20 @@ public static class FamilyEndpoints
             g.First().Date,
             g.First().Label,
             g.First().PayeeId,
-            g.First().ReimbursesId,
             CategoryId = g.OrderBy(x => x.Amount).First().CategoryId!.Value,
             Sum = g.Sum(x => x.Amount),
+            UnlinkedSum = g.Where(x => x.ReimbursesId is null).Sum(x => x.Amount),
         }).ToList();
         var expenses = byTransaction.Where(t => t.Sum < 0).ToList();
-        var unlinked = byTransaction.Where(t => t.Sum > 0 && t.ReimbursesId is null).Sum(t => t.Sum);
+        var unlinked = byTransaction.Where(t => t.Sum > 0).Sum(t => Math.Max(t.UnlinkedSum, 0));
 
-        // Remboursements liés (B11), quelle que soit leur date ou leur catégorie, classés par l'organisme du tiers.
+        // Remboursements liés (B11), ligne par ligne, quelle que soit leur date ou leur catégorie, classés par
+        // l'organisme du tiers : un virement de la CPAM ventilé sur plusieurs consultations compte pour chacune sa part.
         var expenseIds = expenses.Select(e => e.Id).ToList();
-        var reimbursements = await db.Transactions.AsNoTracking()
-            .Where(t => t.ReimbursesId != null && expenseIds.Contains(t.ReimbursesId.Value))
-            .GroupJoin(db.Payees, t => t.PayeeId, p => p.Id, (t, p) => new { t.ReimbursesId, t.Amount, Payees = p })
+        var reimbursements = await db.TransactionLines.AsNoTracking()
+            .Where(l => l.ReimbursesId != null && expenseIds.Contains(l.ReimbursesId.Value))
+            .Join(db.Transactions, l => l.TransactionId, t => t.Id, (l, t) => new { l.ReimbursesId, l.Amount, t.PayeeId })
+            .GroupJoin(db.Payees, x => x.PayeeId, p => p.Id, (x, p) => new { x.ReimbursesId, x.Amount, Payees = p })
             .SelectMany(x => x.Payees.DefaultIfEmpty(), (x, p) => new { ExpenseId = x.ReimbursesId!.Value, x.Amount, Reimburser = p == null ? Reimburser.None : p.Reimburser })
             .ToListAsync(ct);
         var refunds = reimbursements.GroupBy(r => r.ExpenseId).ToDictionary(g => g.Key, g => g.ToList());

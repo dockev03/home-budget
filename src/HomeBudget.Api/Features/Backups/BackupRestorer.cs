@@ -76,7 +76,7 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
             [.. transactions.Select(t => new BackupTransaction(
                 t.Id, t.AccountId, t.Date, t.PayeeId, t.Label, t.Notes, t.IsCleared, t.TransferId,
                 [.. t.Lines.OrderBy(l => l.SortOrder).Select(l => new BackupTransactionLine(
-                    l.Id, l.CategoryId, l.Amount, l.Memo, [.. l.Tags.Select(g => g.Id).Order()]))],
+                    l.Id, l.CategoryId, l.Amount, l.Memo, [.. l.Tags.Select(g => g.Id).Order()], l.ReimbursesId))],
                 AuditOf(t), t.RawLabel, t.ImportBatchId, t.ImportHash, t.ReconciliationId, t.ReimbursesId, t.AdvanceId,
                 t.ReferenceMonth, t.PaymentMethod, t.CheckNumber))],
             [.. recurrences.Select(r => new BackupRecurrence(
@@ -328,6 +328,7 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
             }, a.Audit));
         }
 
+        var lineLinks = document.FormatVersion >= BackupDocument.LineReimbursementsVersion;
         foreach (var t in document.Transactions!.OfType<BackupTransaction>())
         {
             var entity = Stamp(new Transaction
@@ -344,7 +345,6 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
                 ImportBatchId = t.ImportBatchId,
                 ImportHash = t.ImportHash,
                 ReconciliationId = t.ReconciliationId,
-                ReimbursesId = t.ReimbursesId,
                 AdvanceId = t.AdvanceId,
                 ReferenceMonth = t.ReferenceMonth,
                 PaymentMethod = t.PaymentMethod,
@@ -357,6 +357,8 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
                 Amount = l.Amount,
                 Memo = l.Memo,
                 Tags = [.. (l.TagIds ?? []).Distinct().Select(id => tags[id])],
+                // Avant la version 16, le lien de remboursement (B11) est celui de l'opération : il vaut pour toutes ses lignes.
+                ReimbursesId = lineLinks ? l.ReimbursesId : t.ReimbursesId,
             }));
             db.Transactions.Add(entity);
         }

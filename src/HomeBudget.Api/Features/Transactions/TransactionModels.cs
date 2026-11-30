@@ -22,10 +22,12 @@ public sealed record TransactionRequest(
     PaymentMethod? PaymentMethod = null,
     [property: StringLength(PaymentMethods.MaxCheckNumberLength)] string? CheckNumber = null);
 
-public sealed record TransactionLineDto(Guid Id, Guid? CategoryId, decimal Amount, string? Memo, IReadOnlyList<string> Tags);
+/// <param name="ReimbursesId">Dépense que cette ligne rembourse (B11).</param>
+public sealed record TransactionLineDto(Guid Id, Guid? CategoryId, decimal Amount, string? Memo, IReadOnlyList<string> Tags, Guid? ReimbursesId);
 
 /// <param name="IsReconciled">Opération rapprochée (A5) : verrouillée.</param>
-/// <param name="ReimbursesId">Dépense remboursée par ce revenu (B11).</param>
+/// <param name="ReimbursesId">Dépense remboursée par toutes les lignes liées de ce revenu (B11) ; null s'il n'en rembourse
+/// aucune ou plusieurs (voir alors le lien de chaque ligne).</param>
 /// <param name="ReimbursedAmount">Pour une dépense, total des remboursements liés : coût net = montant + remboursé.</param>
 /// <param name="AdvanceId">Avance soldée en tout ou partie par ce revenu (B12).</param>
 /// <param name="CreatedBy">Auteur de l'opération (K2) ; null pour une opération générée ou importée sans session.</param>
@@ -61,10 +63,15 @@ public sealed record TransactionDto(
     string? CheckNumber);
 
 /// <summary>
-/// Liens d'un revenu (B11, B12) : la dépense qu'il rembourse et l'avance qu'il solde. Modifiables même sur une
+/// Liens d'un revenu (B11, B12) : la ou les dépenses qu'il rembourse et l'avance qu'il solde. Modifiables même sur une
 /// opération rapprochée, car ils ne changent ni son montant ni sa date.
 /// </summary>
-public sealed record TransactionLinksRequest(Guid? ReimbursesId, Guid? AdvanceId);
+/// <param name="ReimbursesId">Dépense remboursée par tout le revenu (toutes ses lignes) ; ignoré si <paramref name="LineReimbursesIds"/> est fourni.</param>
+/// <param name="LineReimbursesIds">
+/// Dépense remboursée par chaque ligne, dans l'ordre des lignes (null = ligne non liée) : un virement de la CPAM ventilé
+/// sur plusieurs consultations.
+/// </param>
+public sealed record TransactionLinksRequest(Guid? ReimbursesId, Guid? AdvanceId, [property: MaxLength(50)] IReadOnlyList<Guid?>? LineReimbursesIds = null);
 
 public sealed record TransactionPage(IReadOnlyList<TransactionDto> Items, string? NextCursor);
 

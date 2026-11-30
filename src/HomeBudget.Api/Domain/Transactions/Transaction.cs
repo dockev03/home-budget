@@ -37,8 +37,12 @@ public sealed class Transaction : AuditableEntity
     /// <summary>Rapprochement bancaire qui verrouille l'opération (A5, R7).</summary>
     public Guid? ReconciliationId { get; set; }
 
-    /// <summary>Dépense que ce revenu rembourse (B11) : la dépense affiche son coût net.</summary>
-    public Guid? ReimbursesId { get; set; }
+    /// <summary>
+    /// Lien de remboursement de l'en-tête (B11), conservé pour un retour à une version antérieure : la dépense commune
+    /// à toutes les lignes liées, null si elles en remboursent plusieurs. Le lien qui fait foi est celui des lignes
+    /// (<see cref="TransactionLine.ReimbursesId"/>) ; ne jamais le lire pour un calcul.
+    /// </summary>
+    public Guid? ReimbursesId { get; private set; }
 
     /// <summary>Avance à recevoir que ce revenu solde en tout ou partie (B12).</summary>
     public Guid? AdvanceId { get; set; }
@@ -70,6 +74,34 @@ public sealed class Transaction : AuditableEntity
             Lines.Add(line);
         }
         Amount = Lines.Sum(l => l.Amount);
+        SyncReimbursesId();
+    }
+
+    /// <summary>
+    /// Pose les liens de remboursement (B11), une dépense (ou null) par ligne dans l'ordre des lignes.
+    /// </summary>
+    public void SetReimbursements(IReadOnlyList<Guid?> perLine)
+    {
+        if (perLine.Count != Lines.Count)
+        {
+            throw new ArgumentException("Un lien par ligne est attendu.", nameof(perLine));
+        }
+        var ordered = Lines.OrderBy(l => l.SortOrder).ToList();
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            ordered[i].ReimbursesId = perLine[i];
+        }
+        SyncReimbursesId();
+    }
+
+    /// <summary>Dépenses remboursées par les lignes, sans doublon, dans l'ordre des lignes.</summary>
+    public IReadOnlyList<Guid> ReimbursedExpenseIds() =>
+        [.. Lines.OrderBy(l => l.SortOrder).Select(l => l.ReimbursesId).OfType<Guid>().Distinct()];
+
+    private void SyncReimbursesId()
+    {
+        var ids = ReimbursedExpenseIds();
+        ReimbursesId = ids.Count == 1 ? ids[0] : null;
     }
 }
 
@@ -84,6 +116,9 @@ public sealed class TransactionLine : Entity
     public string? Memo { get; set; }
 
     public int SortOrder { get; set; }
+
+    /// <summary>Dépense que cette ligne rembourse (B11) : un virement de la CPAM peut ainsi couvrir plusieurs dépenses.</summary>
+    public Guid? ReimbursesId { get; set; }
 
     /// <summary>Tags libres de la ligne (C4).</summary>
     public List<Tag> Tags { get; set; } = [];

@@ -26,6 +26,7 @@ const transaction = (
     amount: -5,
     memo: null,
     tags: [],
+    reimbursesId: null,
   })),
   createdAt: '2026-11-20T10:00:00Z',
   updatedAt: '2026-11-20T10:00:00Z',

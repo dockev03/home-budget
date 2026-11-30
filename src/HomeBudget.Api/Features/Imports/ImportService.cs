@@ -368,7 +368,7 @@ public sealed class ImportService(AppDbContext db, RecurrenceGenerator generator
             }
             var previous = transaction.Lines[0];
             transaction.Date = line.Date;
-            transaction.SetLines([new TransactionLine { CategoryId = previous.CategoryId, Amount = line.Amount, Memo = previous.Memo }]);
+            transaction.SetLines([new TransactionLine { CategoryId = previous.CategoryId, Amount = line.Amount, Memo = previous.Memo, ReimbursesId = previous.ReimbursesId }]);
         }
         else
         {

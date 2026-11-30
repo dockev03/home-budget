@@ -358,6 +358,10 @@ public static class TransactionEndpoints
         transaction.ReferenceMonth = TransactionValidation.NormalizeReferenceMonth(request.Date, request.ReferenceMonth);
         transaction.PaymentMethod = request.PaymentMethod;
         transaction.CheckNumber = request.PaymentMethod == PaymentMethod.Check ? PaymentMethods.NormalizeCheckNumber(request.CheckNumber) : null;
+        // Les lignes sont recréées : leurs liens de remboursement (B11) sont repris par position. Si toutes les lignes
+        // liées remboursaient la même dépense, les lignes ajoutées la reprennent aussi.
+        var previousLinks = transaction.Lines.OrderBy(l => l.SortOrder).Select(l => l.ReimbursesId).ToList();
+        var commonLink = transaction.ReimbursedExpenseIds() is [var single] && previousLinks.All(id => id is not null) ? single : (Guid?)null;
         var lines = new List<TransactionLine>(request.Lines.Count);
         foreach (var l in request.Lines)
         {
@@ -367,6 +371,7 @@ public static class TransactionEndpoints
                 Amount = l.Amount,
                 Memo = Clean(l.Memo),
                 Tags = await TagEndpoints.FindOrCreateAsync(db, l.Tags),
+                ReimbursesId = commonLink ?? (lines.Count < previousLinks.Count ? previousLinks[lines.Count] : null),
             });
         }
         transaction.SetLines(lines);
@@ -384,9 +389,9 @@ public static class TransactionEndpoints
             .ToListAsync();
 
         var expenseIds = transactions.Where(t => t.Amount < 0).Select(t => t.Id).ToList();
-        var reimbursed = (await db.Transactions.AsNoTracking()
-                .Where(t => t.ReimbursesId != null && expenseIds.Contains(t.ReimbursesId.Value))
-                .Select(t => new { ExpenseId = t.ReimbursesId!.Value, t.Amount })
+        var reimbursed = (await db.TransactionLines.AsNoTracking()
+                .Where(l => l.ReimbursesId != null && expenseIds.Contains(l.ReimbursesId.Value))
+                .Select(l => new { ExpenseId = l.ReimbursesId!.Value, l.Amount })
                 .ToListAsync())
             .GroupBy(x => x.ExpenseId)
             .ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
@@ -411,7 +416,7 @@ public static class TransactionEndpoints
             t.TransferId,
             counterparts.FirstOrDefault(c => c.TransferId == t.TransferId && c.Id != t.Id)?.AccountId,
             [.. t.Lines.OrderBy(l => l.SortOrder).Select(l => new TransactionLineDto(
-                l.Id, l.CategoryId, l.Amount, l.Memo, [.. l.Tags.Select(g => g.Name).Order(StringComparer.CurrentCultureIgnoreCase)]))],
+                l.Id, l.CategoryId, l.Amount, l.Memo, [.. l.Tags.Select(g => g.Name).Order(StringComparer.CurrentCultureIgnoreCase)], l.ReimbursesId))],
             t.CreatedAt,
             t.UpdatedAt,
             t.Version,
@@ -435,21 +440,36 @@ public static class TransactionEndpoints
             return TypedResults.NotFound();
         }
         var errors = new Dictionary<string, string[]>();
-        var linking = request.ReimbursesId is not null || request.AdvanceId is not null;
+        var ordered = transaction.Lines.OrderBy(l => l.SortOrder).ToList();
+        IReadOnlyList<Guid?> perLine = request.LineReimbursesIds ?? [.. ordered.Select(_ => request.ReimbursesId)];
+        if (perLine.Count != ordered.Count)
+        {
+            errors["lineReimbursesIds"] = [$"Un lien par ligne est attendu ({ordered.Count})."];
+        }
+        var linking = perLine.Any(e => e is not null) || request.AdvanceId is not null;
         if (linking && (transaction.Amount <= 0 || transaction.TransferId is not null))
         {
             errors["id"] = ["Seul un revenu (hors virement) peut rembourser une dépense ou solder une avance."];
         }
-        if (request.ReimbursesId is { } expenseId)
+        else if (perLine.Count == ordered.Count && ordered.Where((l, i) => perLine[i] is not null && l.Amount <= 0).Any())
         {
-            var expense = await db.Transactions.AsNoTracking().FirstOrDefaultAsync(t => t.Id == expenseId, ct);
-            if (expense is null)
+            errors["lineReimbursesIds"] = ["Seule une ligne positive peut rembourser une dépense."];
+        }
+        var expenseIds = perLine.OfType<Guid>().Distinct().ToList();
+        if (expenseIds.Count > 0)
+        {
+            var expenses = await db.Transactions.AsNoTracking()
+                .Where(t => expenseIds.Contains(t.Id))
+                .Select(t => new { t.Id, t.Amount, t.TransferId })
+                .ToListAsync(ct);
+            var key = request.LineReimbursesIds is null ? "reimbursesId" : "lineReimbursesIds";
+            if (expenses.Count != expenseIds.Count)
             {
-                errors["reimbursesId"] = ["Dépense introuvable."];
+                errors[key] = ["Dépense introuvable."];
             }
-            else if (expense.Amount >= 0 || expense.TransferId is not null)
+            else if (expenses.Any(e => e.Amount >= 0 || e.TransferId is not null))
             {
-                errors["reimbursesId"] = ["Choisissez une dépense (hors virement)."];
+                errors[key] = ["Choisissez une dépense (hors virement)."];
             }
         }
         if (request.AdvanceId is { } advanceId && !await db.Advances.AnyAsync(a => a.Id == advanceId, ct))
@@ -460,7 +480,7 @@ public static class TransactionEndpoints
         {
             return TypedResults.ValidationProblem(errors);
         }
-        transaction.ReimbursesId = request.ReimbursesId;
+        transaction.SetReimbursements(perLine);
         transaction.AdvanceId = request.AdvanceId;
         await db.SaveChangesAsync(ct);
         return TypedResults.Ok((await ToDtosAsync(db, [transaction]))[0]);

@@ -106,10 +106,13 @@ public sealed class TransactionHistoryInterceptor(IHttpContextAccessor http, Tim
             var oldLines = Snapshot(old.Lines, _ => null);
             List<TransactionLineSnapshot> newLines;
             Transaction current;
+            IEnumerable<TransactionLine> currentLines;
             if (tracked.TryGetValue(id, out var entry))
             {
                 current = entry.Entity;
-                newLines = LinesLoaded(entry) ? Snapshot(current.Lines, line => TagsOf(db, line, old)) : oldLines;
+                var loaded = LinesLoaded(entry);
+                newLines = loaded ? Snapshot(current.Lines, line => TagsOf(db, line, old)) : oldLines;
+                currentLines = loaded ? current.Lines : old.Lines;
             }
             else
             {
@@ -117,11 +120,13 @@ public sealed class TransactionHistoryInterceptor(IHttpContextAccessor http, Tim
                 current = old;
                 var lines = db.ChangeTracker.Entries<TransactionLine>()
                     .Where(e => e.Entity.TransactionId == id && e.State != EntityState.Deleted)
-                    .Select(e => e.Entity);
+                    .Select(e => e.Entity)
+                    .ToList();
                 newLines = Snapshot(lines, line => TagsOf(db, line, old));
+                currentLines = lines;
             }
 
-            var changes = Compare(old, current, oldLines, newLines);
+            var changes = Compare(old, current, currentLines, oldLines, newLines);
             if (changes.Count > 0)
             {
                 db.Add(new TransactionChange
@@ -156,7 +161,7 @@ public sealed class TransactionHistoryInterceptor(IHttpContextAccessor http, Tim
             l.CategoryId, Math.Round(l.Amount * 1.00m, 2), l.Memo, [.. (tags(l) ?? l.Tags.Select(g => g.Name)).Order(StringComparer.Ordinal)]))];
 
     private static List<TransactionFieldChange> Compare(
-        Transaction old, Transaction current, List<TransactionLineSnapshot> oldLines, List<TransactionLineSnapshot> newLines)
+        Transaction old, Transaction current, IEnumerable<TransactionLine> currentLines, List<TransactionLineSnapshot> oldLines, List<TransactionLineSnapshot> newLines)
     {
         var changes = new List<TransactionFieldChange>();
         void Field(string name, string? before, string? after)
@@ -173,7 +178,8 @@ public sealed class TransactionHistoryInterceptor(IHttpContextAccessor http, Tim
         Field("notes", old.Notes, current.Notes);
         Field("cleared", Bool(old.IsCleared), Bool(current.IsCleared));
         Field("reconciled", Bool(old.IsReconciled), Bool(current.IsReconciled));
-        Field("reimburses", old.ReimbursesId?.ToString(), current.ReimbursesId?.ToString());
+        // Dépenses remboursées par les lignes, séparées par des virgules : une seule pour un remboursement non ventilé.
+        Field("reimburses", Reimburses(old.Lines), Reimburses(currentLines));
         Field("advance", old.AdvanceId?.ToString(), current.AdvanceId?.ToString());
         Field("referenceMonth", Month(old.ReferenceMonth), Month(current.ReferenceMonth));
         Field("paymentMethod", old.PaymentMethod?.ToString(), current.PaymentMethod?.ToString());
@@ -183,6 +189,12 @@ public sealed class TransactionHistoryInterceptor(IHttpContextAccessor http, Tim
             changes.Add(new TransactionFieldChange("lines", BeforeLines: oldLines, AfterLines: newLines));
         }
         return changes;
+    }
+
+    private static string? Reimburses(IEnumerable<TransactionLine> lines)
+    {
+        var ids = lines.OrderBy(l => l.SortOrder).Select(l => l.ReimbursesId).OfType<Guid>().Distinct().ToList();
+        return ids.Count == 0 ? null : string.Join(',', ids);
     }
 
     private static string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

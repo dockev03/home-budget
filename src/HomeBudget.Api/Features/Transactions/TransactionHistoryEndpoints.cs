@@ -29,7 +29,7 @@ public static class TransactionHistoryEndpoints
     public sealed record LineChangeDto(string? Category, decimal Amount, string? Memo, IReadOnlyList<string> Tags);
 
     /// <param name="Field">date, account, payee, label, notes, cleared, reconciled, reimburses, advance, referenceMonth, paymentMethod, checkNumber ou lines.</param>
-    /// <param name="Before">Valeur avant, lisible : nom du compte, du tiers ou de l'avance, date ISO, true/false.</param>
+    /// <param name="Before">Valeur avant, lisible : nom du compte, du tiers ou de l'avance, date ISO, true/false ; pour reimburses, les dépenses séparées par « ; ».</param>
     /// <param name="BeforeLines">Ventilation avant (champ lines).</param>
     public sealed record FieldChangeDto(
         string Field, string? Before, string? After, IReadOnlyList<LineChangeDto>? BeforeLines, IReadOnlyList<LineChangeDto>? AfterLines);
@@ -52,8 +52,10 @@ public static class TransactionHistoryEndpoints
             .ToList();
         var all = parsed.SelectMany(p => p.Changes).ToList();
 
+        // Le champ reimburses peut lister plusieurs dépenses, séparées par des virgules (remboursement ventilé).
         HashSet<Guid> Ids(params string[] fields) =>
             [.. all.Where(c => fields.Contains(c.Field)).SelectMany(c => new[] { c.Before, c.After })
+                .SelectMany(v => v?.Split(',') ?? [])
                 .Select(v => Guid.TryParse(v, out var g) ? g : (Guid?)null).OfType<Guid>()];
         var accountIds = Ids("account");
         var payeeIds = Ids("payee");
@@ -73,8 +75,16 @@ public static class TransactionHistoryEndpoints
         var categories = await db.Categories.AsNoTracking().Where(c => categoryIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.Name, ct);
         var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
 
+        string Expense(string value) => Guid.TryParse(value, out var key) && expenses.TryGetValue(key, out var e)
+            ? $"{e.Date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} · {e.Label ?? "Dépense"} · {e.Amount.ToString("0.00", CultureInfo.GetCultureInfo("fr-FR"))} €"
+            : Deleted;
+
         string? Name(string field, string? value)
         {
+            if (field == "reimburses" && value is not null)
+            {
+                return string.Join(" ; ", value.Split(',').Select(Expense));
+            }
             if (value is null || !Guid.TryParse(value, out var key))
             {
                 return value;
@@ -84,9 +94,6 @@ public static class TransactionHistoryEndpoints
                 "account" => accounts.GetValueOrDefault(key) ?? (hiddenAccounts.Contains(key) ? HiddenAccount : Deleted),
                 "payee" => payees.GetValueOrDefault(key) ?? Deleted,
                 "advance" => advances.GetValueOrDefault(key) ?? Deleted,
-                "reimburses" => expenses.TryGetValue(key, out var e)
-                    ? $"{e.Date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} · {e.Label ?? "Dépense"} · {e.Amount.ToString("0.00", CultureInfo.GetCultureInfo("fr-FR"))} €"
-                    : Deleted,
                 _ => value,
             };
         }

@@ -54,7 +54,7 @@ public sealed record BackupDocument(
 {
     public const string FormatName = "home-budget-backup";
 
-    public const int CurrentVersion = 15;
+    public const int CurrentVersion = 16;
 
     /// <summary>Version 1 : sans profils ni historique d'import (étapes 1 à 4), toujours restaurable.</summary>
     public const int MinVersion = 1;
@@ -106,6 +106,12 @@ public sealed record BackupDocument(
 
     /// <summary>Version 15 : mode de paiement des opérations et des récurrences, numéro des chèques (B14, B15).</summary>
     public const int PaymentMethodsVersion = 15;
+
+    /// <summary>
+    /// Version 16 : lien de remboursement par ligne (B11), pour ventiler un remboursement sur plusieurs dépenses.
+    /// Avant, le lien de l'opération est reporté sur toutes ses lignes.
+    /// </summary>
+    public const int LineReimbursementsVersion = 16;
 }
 
 /// <summary>Traçabilité (K2) et version de concurrence, conservées à la restauration.</summary>
@@ -264,7 +270,7 @@ public sealed record BackupScenarioEvent(
     DateOnly? EndDate,
     BackupAudit? Audit);
 
-public sealed record BackupTransactionLine(Guid Id, Guid? CategoryId, decimal Amount, string? Memo, List<Guid>? TagIds = null);
+public sealed record BackupTransactionLine(Guid Id, Guid? CategoryId, decimal Amount, string? Memo, List<Guid>? TagIds = null, Guid? ReimbursesId = null);
 
 public sealed record BackupTag(Guid Id, string? Name, BackupAudit? Audit);
 

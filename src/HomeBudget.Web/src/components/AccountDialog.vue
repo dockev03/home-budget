@@ -28,6 +28,7 @@ const checkingAccounts = computed(() =>
     .map((a) => ({ value: a.id, title: a.name })),
 )
 const isCard = computed(() => form.value.type === 'DeferredCard')
+const isSavings = computed(() => form.value.type === 'Savings')
 
 const form = ref({
   name: '',
@@ -46,12 +47,30 @@ const form = ref({
   debitAccountId: null as string | null,
   cardCutoffDay: 31 as number | null,
   cardDebitDay: 5 as number | null,
+  savingsMinimumBalance: '',
+  savingsCeiling: '',
 })
 const valid = ref(false)
 const saving = ref(false)
 const error = ref<string | null>(null)
 
 const amountRule = (v: string) => parseAmount(v) !== null || 'Montant invalide (2 décimales au plus).'
+// Livret (A12) : montant facultatif et positif ; vide = sans minimum ou sans plafond.
+const optionalAmount = (v: string) => (v.trim() === '' ? null : parseAmount(v))
+const optionalText = (v: number | null | undefined) => (v == null ? '' : String(v).replace('.', ','))
+const optionalAmountRule = (v: string) => {
+  if (v.trim() === '') return true
+  const amount = parseAmount(v)
+  return (amount !== null && amount >= 0) || 'Montant positif invalide (2 décimales au plus).'
+}
+const ceilingRule = (v: string) => {
+  const ceiling = optionalAmount(v)
+  const minimum = optionalAmount(form.value.savingsMinimumBalance)
+  if (ceiling === 0) return "Laissez vide s'il n'y a pas de plafond."
+  return (
+    ceiling == null || minimum == null || minimum <= ceiling || 'Le plafond est inférieur au solde minimum.'
+  )
+}
 
 watch(visible, (open) => {
   if (!open) return
@@ -75,6 +94,8 @@ watch(visible, (open) => {
         debitAccountId: a.debitAccountId,
         cardCutoffDay: a.cardCutoffDay ?? 31,
         cardDebitDay: a.cardDebitDay ?? 5,
+        savingsMinimumBalance: optionalText(a.savingsMinimumBalance),
+        savingsCeiling: optionalText(a.savingsCeiling),
       }
     : {
         name: '',
@@ -93,6 +114,8 @@ watch(visible, (open) => {
         debitAccountId: null,
         cardCutoffDay: 31,
         cardDebitDay: 5,
+        savingsMinimumBalance: '',
+        savingsCeiling: '',
       }
 })
 
@@ -134,6 +157,8 @@ async function save() {
     debitAccountId: isCard.value ? f.debitAccountId : null,
     cardCutoffDay: isCard.value ? f.cardCutoffDay : null,
     cardDebitDay: isCard.value ? f.cardDebitDay : null,
+    savingsMinimumBalance: isSavings.value ? optionalAmount(f.savingsMinimumBalance) : null,
+    savingsCeiling: isSavings.value ? optionalAmount(f.savingsCeiling) : null,
   }
   try {
     if (props.account) {
@@ -211,6 +236,30 @@ async function save() {
             </v-col>
             <v-col cols="12" sm="6">
               <v-text-field v-model="form.initialDate" label="À la date du" type="date" :rules="[required]" />
+            </v-col>
+          </v-row>
+          <v-row v-if="isSavings" dense>
+            <v-col cols="12" sm="6">
+              <v-text-field
+                v-model="form.savingsMinimumBalance"
+                label="Solde minimum"
+                suffix="€"
+                inputmode="decimal"
+                hint="Facultatif, ex. 10 € pour un Livret A."
+                persistent-hint
+                :rules="[optionalAmountRule]"
+              />
+            </v-col>
+            <v-col cols="12" sm="6">
+              <v-text-field
+                v-model="form.savingsCeiling"
+                label="Plafond (hors intérêts)"
+                suffix="€"
+                inputmode="decimal"
+                hint="Facultatif, ex. 22 950 € pour un Livret A."
+                persistent-hint
+                :rules="[optionalAmountRule, ceilingRule]"
+              />
             </v-col>
           </v-row>
           <AppearancePicker v-model:icon="form.icon" v-model:color="form.color" />

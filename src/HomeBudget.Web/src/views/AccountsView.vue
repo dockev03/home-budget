@@ -25,7 +25,7 @@ import { iconPath } from '@/utils/icons'
 import { availableText, nextDebitText } from '@/utils/cards'
 import { accountLogoUrl, bankSummary } from '@/utils/bank'
 import { accountTypes } from '@/utils/labels'
-import { savingsSummary } from '@/utils/savings'
+import { ceilingGauge, isBelowMinimum, savingsSummary } from '@/utils/savings'
 
 const reference = useReferenceStore()
 const auth = useAuthStore()
@@ -163,6 +163,16 @@ onMounted(() => reference.load(true).catch(() => (error.value = 'Chargement impo
             title="Épargne de précaution"
           />
           <v-chip v-if="account.isArchived" size="x-small" class="ml-2">Archivé</v-chip>
+          <v-chip
+            v-if="isBelowMinimum(account)"
+            size="x-small"
+            color="error"
+            class="ml-2"
+            data-testid="below-minimum"
+            :title="`Solde minimum : ${formatAmount(account.savingsMinimumBalance ?? 0)}`"
+          >
+            Sous le minimum
+          </v-chip>
         </v-list-item-title>
         <v-list-item-subtitle
           v-if="bankSummary(account.bankName, account.ibanLast4)"
@@ -176,6 +186,16 @@ onMounted(() => reference.load(true).catch(() => (error.value = 'Chargement impo
         <v-list-item-subtitle v-if="savingsSummary(account)" data-testid="savings-summary">
           {{ savingsSummary(account) }}
         </v-list-item-subtitle>
+        <div v-if="ceilingGauge(account)" class="mt-1" data-testid="ceiling-gauge">
+          <v-progress-linear
+            :model-value="ceilingGauge(account)!.percent"
+            :color="ceilingGauge(account)!.color"
+            height="6"
+            rounded
+            :aria-label="`Remplissage du plafond de ${account.name}`"
+          />
+          <div class="text-caption text-medium-emphasis">{{ ceilingGauge(account)!.text }}</div>
+        </div>
         <v-list-item-subtitle v-if="availableText(account)" data-testid="available-balance">
           {{ availableText(account) }}
         </v-list-item-subtitle>

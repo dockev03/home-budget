@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ceilingGauge,
   contributionText,
+  isBelowMinimum,
   fortnightLabel,
   goalSource,
   isNetWorthLength,
@@ -122,5 +124,33 @@ describe('rémunération des livrets (A9)', () => {
       /^1,7 % · 12,34\s€ d'intérêts acquis cette année$/,
     )
     expect(savingsSummary({ savingsRate: null, interestEarned: null })).toBeNull()
+  })
+})
+
+describe('plafond et minimum des livrets (A12)', () => {
+  it('sans plafond, pas de jauge', () => {
+    expect(ceilingGauge({ balance: 100, savingsCeiling: null, ceilingRemaining: null })).toBeNull()
+  })
+
+  it('indique la place restante, en avertissement à partir de 90 %', () => {
+    const gauge = ceilingGauge({ balance: 20000, savingsCeiling: 22950, ceilingRemaining: 2950 })!
+    expect(gauge.percent).toBeCloseTo(87.15, 1)
+    expect(gauge.color).toBe('primary')
+    expect(gauge.text).toMatch(/^2\s950,00\s€ disponibles avant le plafond de 22\s950,00\s€$/)
+    expect(ceilingGauge({ balance: 21000, savingsCeiling: 22950, ceilingRemaining: 1950 })!.color).toBe(
+      'warning',
+    )
+  })
+
+  it('plafond atteint, même dépassé par les intérêts', () => {
+    const gauge = ceilingGauge({ balance: 23100, savingsCeiling: 22950, ceilingRemaining: 0 })!
+    expect(gauge.percent).toBe(100)
+    expect(gauge.text).toMatch(/^Plafond atteint/)
+  })
+
+  it('repère un solde sous le minimum', () => {
+    expect(isBelowMinimum({ balance: 5, savingsMinimumBalance: 10 })).toBe(true)
+    expect(isBelowMinimum({ balance: 10, savingsMinimumBalance: 10 })).toBe(false)
+    expect(isBelowMinimum({ balance: 5, savingsMinimumBalance: null })).toBe(false)
   })
 })

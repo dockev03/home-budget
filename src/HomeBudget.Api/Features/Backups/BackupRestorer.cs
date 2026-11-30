@@ -69,7 +69,8 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
             [.. accounts.Select(a => new BackupAccount(
                 a.Id, a.Name, a.Type, a.InitialBalance, a.InitialDate, a.OwnerId, a.Visibility, a.Color, a.Icon,
                 a.IncludeInForecast, a.IncludeInNetWorth, a.OverdraftThreshold, a.IsArchived, a.SortOrder, AuditOf(a), a.IsEmergencyFund, a.HolderId,
-                a.DebitAccountId, a.CardCutoffDay, a.CardDebitDay, a.BankName, a.BankHolderName, a.Iban, a.Bic, a.BankAddress))],
+                a.DebitAccountId, a.CardCutoffDay, a.CardDebitDay, a.BankName, a.BankHolderName, a.Iban, a.Bic, a.BankAddress,
+                a.SavingsMinimumBalance, a.SavingsCeiling))],
             [.. categories.Select(c => new BackupCategory(
                 c.Id, c.ParentId, c.Name, c.Kind, c.Color, c.Icon, c.SortOrder, c.IsArchived, AuditOf(c), c.ExcludeFromSplit, c.CarryOverSince, c.FamilyRole))],
             [.. payees.Select(p => new BackupPayee(p.Id, p.Name, AuditOf(p), p.Reimburser))],
@@ -245,6 +246,8 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
                 Iban = a.Iban,
                 Bic = a.Bic,
                 BankAddress = a.BankAddress,
+                SavingsMinimumBalance = a.SavingsMinimumBalance,
+                SavingsCeiling = a.SavingsCeiling,
             }, a.Audit));
         }
 

@@ -9687,7 +9687,10 @@
           "availableBalance",
           "bankName",
           "ibanLast4",
-          "logoUpdatedAt"
+          "logoUpdatedAt",
+          "savingsMinimumBalance",
+          "savingsCeiling",
+          "ceilingRemaining"
         ],
         "type": "object",
         "properties": {
@@ -9858,6 +9861,27 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "savingsMinimumBalance": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "savingsCeiling": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "ceilingRemaining": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -10007,6 +10031,24 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "savingsMinimumBalance": {
+            "maximum": 999999999,
+            "minimum": 0,
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "savingsCeiling": {
+            "maximum": 999999999,
+            "minimum": 0,
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -10734,6 +10776,20 @@
               "null",
               "string"
             ]
+          },
+          "savingsMinimumBalance": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "savingsCeiling": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },

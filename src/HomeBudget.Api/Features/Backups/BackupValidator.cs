@@ -203,6 +203,7 @@ public static class BackupValidator
             Amount(where, a.OverdraftThreshold, errors);
             DeferredCard(where, a, accounts, errors);
             BankFields(where, a, errors);
+            SavingsLimits(where, a, errors);
             Audit(where, a.Audit, errors);
         }
 
@@ -819,6 +820,32 @@ public static class BackupValidator
         if (a.Bic is { } bic && (bic != Domain.Accounts.BankDetails.Normalize(bic) || Domain.Accounts.BankDetails.BicError(bic) is not null))
         {
             errors.Add($"{where} : BIC invalide.");
+        }
+    }
+
+    /// <summary>Livret (A12) : minimum et plafond positifs, réservés à l'épargne, minimum au plus égal au plafond.</summary>
+    private static void SavingsLimits(string where, BackupAccount a, Errors errors)
+    {
+        if (a.SavingsMinimumBalance is null && a.SavingsCeiling is null)
+        {
+            return;
+        }
+        if (a.Type != Domain.Accounts.AccountType.Savings)
+        {
+            errors.Add($"{where} : seul un compte d'épargne a un solde minimum et un plafond.");
+            return;
+        }
+        if (a.SavingsMinimumBalance is { } minimum)
+        {
+            Amount(where, minimum, errors);
+        }
+        if (a.SavingsCeiling is { } ceiling)
+        {
+            Amount(where, ceiling, errors);
+        }
+        if (a.SavingsMinimumBalance < 0 || a.SavingsCeiling <= 0 || a.SavingsMinimumBalance > a.SavingsCeiling)
+        {
+            errors.Add($"{where} : solde minimum ou plafond du livret invalide.");
         }
     }
 

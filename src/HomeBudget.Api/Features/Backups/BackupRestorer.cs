@@ -108,7 +108,8 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
             [.. goals.Select(g => new BackupSavingsGoal(
                 g.Id, g.Name, g.TargetAmount, g.TargetDate, g.AccountId, g.CategoryId, g.StartDate, g.Color, g.Icon, g.IsArchived, AuditOf(g)))],
             [.. loans.Select(l => new BackupLoan(
-                l.Id, l.AccountId, l.Principal, l.AnnualRate, l.DurationMonths, l.FirstPaymentDate, l.MonthlyInsurance, AuditOf(l)))],
+                l.Id, l.AccountId, l.Principal, l.AnnualRate, l.DurationMonths, l.FirstPaymentDate, l.MonthlyInsurance, AuditOf(l),
+                l.Lender, l.Reference, l.Purpose, l.EffectiveRate, l.Fees, l.PaymentAccountId, l.RecurrenceId))],
             [.. shares.Select(m => new BackupMemberShare(m.Id, m.UserId, m.Percent, AuditOf(m), m.ExcludeFromSplit))],
             [.. reports.Select(r => new BackupSavedReport(
                 r.Id, r.Name, r.GroupBy, r.Range, r.From, r.To, r.AccountIds, r.CategoryIds, r.PayeeIds, r.TagIds, r.Kinds, r.IncludeTransfers, AuditOf(r)))],
@@ -526,6 +527,13 @@ public sealed class BackupRestorer(AppDbContext db, TimeProvider clock)
                 DurationMonths = l.DurationMonths,
                 FirstPaymentDate = l.FirstPaymentDate,
                 MonthlyInsurance = l.MonthlyInsurance,
+                Lender = l.Lender,
+                Reference = l.Reference,
+                Purpose = l.Purpose,
+                EffectiveRate = l.EffectiveRate,
+                Fees = l.Fees,
+                PaymentAccountId = l.PaymentAccountId,
+                RecurrenceId = l.RecurrenceId,
             }, l.Audit));
         }
 

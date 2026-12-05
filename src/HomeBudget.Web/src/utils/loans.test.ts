@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { durationLabel, formatRate, loanSummary, parseRate, repaidPercent, type Loan } from './loans'
+import {
+  contractLine,
+  durationLabel,
+  formatRate,
+  loanSummary,
+  parseRate,
+  recurrenceStatus,
+  remainingInstallments,
+  repaidPercent,
+  yearTotals,
+  type Loan,
+  type LoanInstallment,
+} from './loans'
 
 const loan = {
   principal: 12000,
@@ -43,5 +55,47 @@ describe('affichage du crédit', () => {
   it('calcule la part du capital remboursée', () => {
     expect(repaidPercent(loan)).toBe(25)
     expect(repaidPercent({ ...loan, principal: 0 })).toBe(0)
+  })
+})
+
+describe('suivi du prêt (A13)', () => {
+  it('compte les mensualités restantes', () => {
+    expect(remainingInstallments({ durationMonths: 24, paidCount: 3 })).toBe(21)
+    expect(remainingInstallments({ durationMonths: 24, paidCount: 24 })).toBe(0)
+  })
+
+  it('résume le contrat sans les champs vides', () => {
+    expect(contractLine({ lender: 'Organisme', purpose: 'Achat', reference: '42' })).toBe(
+      'Organisme · Achat · réf. 42',
+    )
+    expect(contractLine({ lender: 'Organisme', purpose: null, reference: null })).toBe('Organisme')
+    expect(contractLine({})).toBe('')
+  })
+
+  it('donne l’état de la récurrence des mensualités', () => {
+    expect(recurrenceStatus({ recurrenceId: null, recurrenceIssues: [] }).color).toBe('grey')
+    expect(recurrenceStatus({ recurrenceId: 'r', recurrenceIssues: ['écart'] }).color).toBe('warning')
+    expect(recurrenceStatus({ recurrenceId: 'r', recurrenceIssues: [] }).color).toBe('success')
+  })
+
+  it('totalise le tableau par année civile, au centime', () => {
+    const row = (number: number, date: string, principal: number): LoanInstallment => ({
+      number,
+      date,
+      payment: principal + 0.1,
+      interest: 0.1,
+      principal,
+      insurance: 0.2,
+      remaining: 0,
+    })
+    const years = yearTotals([
+      row(1, '2026-11-07', 60.58),
+      row(2, '2026-12-07', 60.58),
+      row(3, '2027-01-07', 60.66),
+    ])
+    expect(years).toEqual([
+      { year: 2026, count: 2, payment: 121.76, interest: 0.2, insurance: 0.4, principal: 121.16 },
+      { year: 2027, count: 1, payment: 60.96, interest: 0.1, insurance: 0.2, principal: 60.66 },
+    ])
   })
 })

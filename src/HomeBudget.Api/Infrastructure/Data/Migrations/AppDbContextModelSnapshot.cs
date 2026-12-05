@@ -249,14 +249,38 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                     b.Property<int>("DurationMonths")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long?>("EffectiveRate")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("Fees")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateOnly>("FirstPaymentDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Lender")
+                        .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
                     b.Property<long>("MonthlyInsurance")
                         .HasColumnType("INTEGER");
 
+                    b.Property<Guid?>("PaymentAccountId")
+                        .HasColumnType("TEXT");
+
                     b.Property<long>("Principal")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("Purpose")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("RecurrenceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("TEXT");
@@ -272,6 +296,10 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
 
                     b.HasIndex("AccountId")
                         .IsUnique();
+
+                    b.HasIndex("PaymentAccountId");
+
+                    b.HasIndex("RecurrenceId");
 
                     b.ToTable("Loans");
                 });
@@ -2455,6 +2483,16 @@ namespace HomeBudget.Api.Infrastructure.Data.Migrations
                         .HasForeignKey("AccountId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("HomeBudget.Api.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentAccountId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("HomeBudget.Api.Domain.Recurrences.Recurrence", null)
+                        .WithMany()
+                        .HasForeignKey("RecurrenceId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("HomeBudget.Api.Domain.Accounts.SavingsRate", b =>

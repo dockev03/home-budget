@@ -55,7 +55,7 @@ public sealed record BackupDocument(
 {
     public const string FormatName = "home-budget-backup";
 
-    public const int CurrentVersion = 20;
+    public const int CurrentVersion = 21;
 
     /// <summary>Version 1 : sans profils ni historique d'import (étapes 1 à 4), toujours restaurable.</summary>
     public const int MinVersion = 1;
@@ -128,6 +128,12 @@ public sealed record BackupDocument(
 
     /// <summary>Version 20 : mois budgétaire des opérations générées par une récurrence (R9). Avant, 0.</summary>
     public const int BudgetMonthVersion = 20;
+
+    /// <summary>
+    /// Version 21 : contrat des crédits (A13) : prêteur, référence, objet, TAEG, frais de dossier, compte de prélèvement et
+    /// récurrence des mensualités. Avant, vides.
+    /// </summary>
+    public const int LoanContractVersion = 21;
 }
 
 /// <summary>Traçabilité (K2) et version de concurrence, conservées à la restauration.</summary>
@@ -183,7 +189,21 @@ public sealed record BackupAccountLogo(Guid AccountId, string? ContentType, byte
 
 /// <summary>Conditions d'un crédit (A8).</summary>
 public sealed record BackupLoan(
-    Guid Id, Guid AccountId, decimal Principal, decimal AnnualRate, int DurationMonths, DateOnly FirstPaymentDate, decimal MonthlyInsurance, BackupAudit? Audit);
+    Guid Id,
+    Guid AccountId,
+    decimal Principal,
+    decimal AnnualRate,
+    int DurationMonths,
+    DateOnly FirstPaymentDate,
+    decimal MonthlyInsurance,
+    BackupAudit? Audit,
+    string? Lender = null,
+    string? Reference = null,
+    string? Purpose = null,
+    decimal? EffectiveRate = null,
+    decimal Fees = 0,
+    Guid? PaymentAccountId = null,
+    Guid? RecurrenceId = null);
 
 /// <summary>Relevé d'un cycle clôturé d'une carte à débit différé (A10), avec le virement qui le débite.</summary>
 public sealed record BackupCardStatement(Guid Id, Guid AccountId, DateOnly CycleEnd, DateOnly DebitDate, decimal Amount, Guid? TransferId);

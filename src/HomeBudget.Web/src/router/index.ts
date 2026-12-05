@@ -87,6 +87,12 @@ export const router = createRouter({
       meta: { title: 'Objectifs d’épargne' },
     },
     {
+      path: '/prets',
+      name: 'loans',
+      component: () => import('@/views/LoansView.vue'),
+      meta: { title: 'Prêts' },
+    },
+    {
       path: '/abonnements',
       name: 'subscriptions',
       component: () => import('@/views/SubscriptionsView.vue'),

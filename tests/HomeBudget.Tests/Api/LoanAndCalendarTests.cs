@@ -102,6 +102,109 @@ public sealed class LoanAndCalendarTests
         (await admin.PutAsync($"/api/accounts/{mine}/loan", Terms(), null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
+    private static object Contract(Guid? paymentAccountId, decimal principal = 1454m, decimal fees = 25m, Guid? recurrenceId = null) => new
+    {
+        principal,
+        annualRate = 0m,
+        durationMonths = 24,
+        firstPaymentDate = "2026-01-07",
+        monthlyInsurance = 0m,
+        lender = "  Organisme de crédit ",
+        reference = "REF-001",
+        purpose = "Achat en ligne",
+        effectiveRate = 0m,
+        fees,
+        paymentAccountId,
+        recurrenceId,
+    };
+
+    [Fact]
+    public async Task Loan_contract_lists_the_loans_and_creates_the_recurrence_of_the_installments()
+    {
+        await using var factory = new HomeBudgetFactory { Today = Today };
+        var admin = await factory.CreateAdminClientAsync();
+        var checking = await admin.CreateAccountAsync("Courant", 1000m, initialDate: Opening);
+        var savings = await admin.CreateAccountAsync("Livret", 0m, "Savings", Opening);
+        var credit = await admin.CreateAccountAsync("Crédit achat", -1454m, "Credit", Opening);
+
+        // Le compte de prélèvement est un compte courant, distinct du crédit ; la récurrence rattachée doit exister.
+        var invalid = await ErrorsAsync(await admin.PutAsync($"/api/accounts/{credit}/loan", Contract(savings, fees: -1m, recurrenceId: Guid.NewGuid()), null));
+        foreach (var field in new[] { "paymentAccountId", "fees", "recurrenceId" })
+        {
+            invalid.TryGetProperty(field, out _).ShouldBeTrue(field);
+        }
+        (await ErrorsAsync(await admin.PutAsync($"/api/accounts/{credit}/loan", Contract(credit), null))).TryGetProperty("paymentAccountId", out _).ShouldBeTrue();
+
+        var loan = await ApiClient.ReadJsonAsync(await admin.PutAsync($"/api/accounts/{credit}/loan", Contract(null), null));
+        // Sans compte de prélèvement, pas de récurrence.
+        (await ErrorsAsync(await admin.PostAsync($"/api/accounts/{credit}/loan/recurrence", new { }, loan.Version())))
+            .TryGetProperty("paymentAccountId", out _).ShouldBeTrue();
+
+        loan = await ApiClient.ReadJsonAsync(await admin.PutAsync($"/api/accounts/{credit}/loan", Contract(checking), loan.Version()));
+        loan.GetProperty("lender").GetString().ShouldBe("Organisme de crédit");
+        loan.GetProperty("reference").GetString().ShouldBe("REF-001");
+        loan.GetProperty("purpose").GetString().ShouldBe("Achat en ligne");
+        loan.Decimal("effectiveRate").ShouldBe(0m);
+        loan.Decimal("payment").ShouldBe(60.58m);
+        loan.Decimal("totalCost").ShouldBe(25m);
+        loan.GetProperty("paidCount").GetInt32().ShouldBe(3);
+        loan.GetProperty("nextPaymentDate").GetString().ShouldBe("2026-04-07");
+        loan.Decimal("nextPaymentAmount").ShouldBe(60.58m);
+        loan.Decimal("remainingCost").ShouldBe(0m);
+        loan.GetProperty("paymentAccountName").GetString().ShouldBe("Courant");
+        loan.GetProperty("recurrenceId").ValueKind.ShouldBe(JsonValueKind.Null);
+
+        // La récurrence part de la première mensualité, mais ne génère que celles qui restent.
+        (await admin.PostAsync($"/api/accounts/{credit}/loan/recurrence", new { }, null)).StatusCode.ShouldBe(HttpStatusCode.PreconditionRequired);
+        var created = await admin.PostAsync($"/api/accounts/{credit}/loan/recurrence", new { }, loan.Version());
+        created.StatusCode.ShouldBe(HttpStatusCode.OK);
+        loan = await ApiClient.ReadJsonAsync(created);
+        loan.GetProperty("recurrenceLabel").GetString().ShouldBe("Mensualité Crédit achat");
+        loan.GetProperty("recurrenceIssues").GetArrayLength().ShouldBe(0);
+        var recurrenceId = loan.GetProperty("recurrenceId").GetGuid();
+        var recurrence = await admin.GetJsonAsync($"/api/recurrences/{recurrenceId}");
+        recurrence.GetProperty("accountId").GetGuid().ShouldBe(checking);
+        recurrence.GetProperty("toAccountId").GetGuid().ShouldBe(credit);
+        recurrence.Decimal("amount").ShouldBe(60.58m);
+        recurrence.Decimal("tolerance").ShouldBe(0.08m);
+        recurrence.GetProperty("startDate").GetString().ShouldBe("2026-01-07");
+        recurrence.GetProperty("count").GetInt32().ShouldBe(24);
+        (await admin.GetJsonAsync($"/api/transactions?accountId={credit}")).GetProperty("items").GetArrayLength().ShouldBe(0);
+        (await ErrorsAsync(await admin.PostAsync($"/api/accounts/{credit}/loan/recurrence", new { }, loan.Version())))
+            .TryGetProperty("recurrenceId", out _).ShouldBeTrue();
+
+        var list = await admin.GetJsonAsync("/api/loans");
+        var item = list.GetProperty("items").EnumerateArray().Single();
+        item.GetProperty("accountName").GetString().ShouldBe("Crédit achat");
+        item.GetProperty("paidCount").GetInt32().ShouldBe(3);
+        item.GetProperty("recurrenceId").GetGuid().ShouldBe(recurrenceId);
+        list.Decimal("remainingPrincipal").ShouldBe(1454m - (3 * 60.58m));
+        list.Decimal("monthlyPayments").ShouldBe(60.58m);
+
+        // Un crédit modifié ne correspond plus à sa récurrence.
+        loan = await ApiClient.ReadJsonAsync(await admin.PutAsync(
+            $"/api/accounts/{credit}/loan", Contract(checking, principal: 1500m, recurrenceId: recurrenceId), loan.Version()));
+        loan.GetProperty("recurrenceIssues").EnumerateArray().ShouldContain(i => i.GetString()!.StartsWith("Montant de la récurrence"));
+
+        // Supprimer la récurrence la détache du crédit.
+        (await admin.DeleteAsync($"/api/recurrences/{recurrenceId}", recurrence.Version())).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await admin.GetJsonAsync($"/api/accounts/{credit}/loan")).GetProperty("recurrenceId").ValueKind.ShouldBe(JsonValueKind.Null);
+
+        // Un membre ne voit pas le prêt privé d'un autre dans la vue d'ensemble.
+        var alice = await factory.CreateUserClientAsync("alice", "Member");
+        var mine = (await alice.CreateAsync("/api/accounts", new
+        {
+            name = "Crédit Alice",
+            type = "Credit",
+            initialBalance = -5000m,
+            initialDate = TestScenario.Iso(Opening),
+            isPrivate = true,
+        })).GetProperty("id").GetGuid();
+        (await alice.PutAsync($"/api/accounts/{mine}/loan", Terms(principal: 5000m), null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await admin.GetJsonAsync("/api/loans")).GetProperty("items").GetArrayLength().ShouldBe(1);
+        (await alice.GetJsonAsync("/api/loans")).GetProperty("items").GetArrayLength().ShouldBe(2);
+    }
+
     private static object Recurrence(Guid accountId, string label, decimal amount, string mode, string unit = "Month") => new
     {
         label,

@@ -198,14 +198,20 @@ public sealed class BackupRestoreTests
 
         // Crédit, répartition des dépenses communes et rapport enregistré (étape 12).
         var loanAccount = await admin.CreateAccountAsync("Prêt auto", -12000m, "Credit");
-        (await admin.PutAsync($"/api/accounts/{loanAccount}/loan", new
+        var savedLoan = await ApiClient.ReadJsonAsync(await admin.PutAsync($"/api/accounts/{loanAccount}/loan", new
         {
             principal = 12000m,
             annualRate = 3.875m,
             durationMonths = 48,
             firstPaymentDate = "2026-01-05",
             monthlyInsurance = 6.5m,
-        }, null)).EnsureSuccessStatusCode();
+            lender = "Organisme",
+            effectiveRate = 4.1m,
+            fees = 150m,
+            paymentAccountId = checking,
+        }, null));
+        // Contrat et récurrence des mensualités (A13).
+        (await admin.PostAsync($"/api/accounts/{loanAccount}/loan/recurrence", new { }, savedLoan.Version())).EnsureSuccessStatusCode();
         var me = (await admin.GetJsonAsync("/api/auth/me")).GetProperty("id").GetGuid();
         var courant = await admin.GetJsonAsync($"/api/accounts/{checking}");
         (await admin.PutAsync($"/api/accounts/{checking}", new
@@ -288,7 +294,7 @@ public sealed class BackupRestoreTests
 
         var document = JsonNode.Parse(backup)!;
         document["format"]!.GetValue<string>().ShouldBe("home-budget-backup");
-        document["formatVersion"]!.GetValue<int>().ShouldBe(20);
+        document["formatVersion"]!.GetValue<int>().ShouldBe(21);
         var limits = document["accounts"]!.AsArray().Single(a => a!["savingsCeiling"] is not null)!;
         limits["savingsCeiling"]!.GetValue<decimal>().ShouldBe(22950m);
         limits["savingsMinimumBalance"]!.GetValue<decimal>().ShouldBe(10m);
@@ -304,6 +310,11 @@ public sealed class BackupRestoreTests
         var loan = document["loans"]!.AsArray().ShouldHaveSingleItem()!;
         loan["annualRate"]!.GetValue<decimal>().ShouldBe(3.875m);
         loan["monthlyInsurance"]!.GetValue<decimal>().ShouldBe(6.5m);
+        loan["lender"]!.GetValue<string>().ShouldBe("Organisme");
+        loan["effectiveRate"]!.GetValue<decimal>().ShouldBe(4.1m);
+        loan["fees"]!.GetValue<decimal>().ShouldBe(150m);
+        loan["paymentAccountId"].ShouldNotBeNull();
+        loan["recurrenceId"].ShouldNotBeNull();
         var memberShare = document["memberShares"]!.AsArray().ShouldHaveSingleItem()!;
         memberShare["percent"]!.GetValue<decimal>().ShouldBe(100m);
         memberShare["excludeFromSplit"]!.GetValue<bool>().ShouldBeFalse();

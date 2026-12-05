@@ -508,6 +508,34 @@ public static class BackupValidator
             {
                 errors.Add($"{where} : durée ou date de première mensualité invalide.");
             }
+            if (l.PaymentAccountId is { } paymentAccountId)
+            {
+                Reference(where, "compte de prélèvement", paymentAccountId, accountIds, errors);
+                if (accountById.TryGetValue(paymentAccountId, out var paymentAccount)
+                    && (paymentAccountId == l.AccountId || paymentAccount.Type != Domain.Accounts.AccountType.Checking))
+                {
+                    errors.Add($"{where} : le compte de prélèvement doit être un compte courant.");
+                }
+            }
+            if (l.RecurrenceId is { } recurrenceId)
+            {
+                Reference(where, "récurrence", recurrenceId, recurrenceIds, errors);
+            }
+            if (l.Fees < 0)
+            {
+                errors.Add($"{where} : frais positifs ou nuls requis.");
+            }
+            Amount(where, l.Fees, errors);
+            if (l.EffectiveRate is { } effectiveRate
+                && (effectiveRate is < 0 or > 100 || decimal.Round(effectiveRate, Domain.Accounts.Loan.RateDecimals) != effectiveRate))
+            {
+                errors.Add($"{where} : TAEG invalide.");
+            }
+            if (l.Lender?.Length > Domain.Accounts.Loan.LenderMaxLength || l.Reference?.Length > Domain.Accounts.Loan.ReferenceMaxLength
+                || l.Purpose?.Length > Domain.Accounts.Loan.PurposeMaxLength)
+            {
+                errors.Add($"{where} : prêteur, référence ou objet trop long.");
+            }
             Audit(where, l.Audit, errors);
         }
 

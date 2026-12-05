@@ -4,21 +4,36 @@ import { api } from '@/api/client'
 import { ifMatch } from '@/api/concurrency'
 import { ApiError, unwrap } from '@/api/errors'
 import { useAuthStore } from '@/stores/auth'
-import type { Account } from '@/stores/reference'
+import { useReferenceStore, type Account } from '@/stores/reference'
 import { formatAmount, formatDate, parseAmount, todayIso } from '@/utils/format'
-import { durationLabel, formatRate, loanSummary, parseRate, repaidPercent, type Loan } from '@/utils/loans'
+import {
+  contractLine,
+  durationLabel,
+  formatRate,
+  loanSummary,
+  parseRate,
+  remainingInstallments,
+  repaidPercent,
+  yearTotals,
+  type Loan,
+} from '@/utils/loans'
 import { required } from '@/utils/rules'
 
 /**
- * Crédit (A8) : conditions d'un compte de crédit (capital, taux, durée, assurance), tableau d'amortissement et capital
- * restant dû.
+ * Crédit (A8, A13) : conditions d'un compte de crédit (capital, taux, durée, assurance) et de son contrat (prêteur,
+ * référence, objet, TAEG, frais, compte de prélèvement), tableau d'amortissement, capital restant dû et récurrence
+ * des mensualités.
  */
 const props = defineProps<{ account: Account | null }>()
 const visible = defineModel<boolean>({ required: true })
 const emit = defineEmits<{ changed: [] }>()
 
 const auth = useAuthStore()
+const reference = useReferenceStore()
 const loan = ref<Loan | null>(null)
+const creatingRecurrence = ref(false)
+const byYear = ref(false)
+const recurrences = ref<{ title: string; value: string }[]>([])
 const loading = ref(false)
 const editing = ref(false)
 const saving = ref(false)
@@ -26,7 +41,21 @@ const valid = ref(false)
 const error = ref<string | null>(null)
 const confirmDelete = ref(false)
 const showAll = ref(false)
-const form = ref({ principal: '', rate: '', months: '', firstPaymentDate: todayIso(), insurance: '0' })
+const emptyForm = () => ({
+  principal: '',
+  rate: '',
+  months: '',
+  firstPaymentDate: todayIso(),
+  insurance: '0',
+  lender: '',
+  reference: '',
+  purpose: '',
+  effectiveRate: '',
+  fees: '0',
+  paymentAccountId: null as string | null,
+  recurrenceId: null as string | null,
+})
+const form = ref(emptyForm())
 
 const today = todayIso()
 const title = computed(() => (props.account ? `Crédit · ${props.account.name}` : 'Crédit'))
@@ -37,6 +66,24 @@ const amountRule = (v: string) => {
 const principalRule = (v: string) => (parseAmount(v) ?? 0) > 0 || 'Capital positif requis.'
 const rateRule = (v: string) => parseRate(v) !== null || 'Taux de 0 à 100 %, 4 décimales au plus.'
 const monthsRule = (v: string) => (/^\d+$/.test(v.trim()) && +v >= 1 && +v <= 600) || 'De 1 à 600 mois.'
+const optionalRateRule = (v: string) => !v.trim() || rateRule(v)
+const decimal = (n: number) => String(n).replace('.', ',')
+
+/** Comptes courants qui peuvent porter le prélèvement des mensualités (A13). */
+const paymentAccounts = computed(() =>
+  reference.accounts
+    .filter((a) => a.type === 'Checking' && (!a.isArchived || a.id === form.value.paymentAccountId))
+    .map((a) => ({ title: a.name, value: a.id })),
+)
+const years = computed(() => yearTotals(loan.value?.schedule ?? []))
+const nextNumber = computed(() => loan.value?.schedule.find((i) => i.date > today)?.number ?? null)
+const canCreateRecurrence = computed(
+  () =>
+    auth.canWrite &&
+    !!loan.value?.paymentAccountId &&
+    !!loan.value.nextPaymentDate &&
+    !loan.value.recurrenceId,
+)
 
 /** Les 12 mensualités autour d'aujourd'hui, ou tout le tableau. */
 const rows = computed(() => {
@@ -50,19 +97,31 @@ const rows = computed(() => {
 function fill(l: Loan | null) {
   form.value = l
     ? {
-        principal: String(l.principal).replace('.', ','),
-        rate: String(l.annualRate).replace('.', ','),
+        principal: decimal(l.principal),
+        rate: decimal(l.annualRate),
         months: String(l.durationMonths),
         firstPaymentDate: l.firstPaymentDate,
-        insurance: String(l.monthlyInsurance).replace('.', ','),
+        insurance: decimal(l.monthlyInsurance),
+        lender: l.lender ?? '',
+        reference: l.reference ?? '',
+        purpose: l.purpose ?? '',
+        effectiveRate:
+          l.effectiveRate === null || l.effectiveRate === undefined ? '' : decimal(l.effectiveRate),
+        fees: decimal(l.fees),
+        paymentAccountId: l.paymentAccountId ?? null,
+        recurrenceId: l.recurrenceId ?? null,
       }
-    : {
-        principal: String(Math.abs(props.account?.initialBalance ?? 0)).replace('.', ','),
-        rate: '',
-        months: '',
-        firstPaymentDate: todayIso(),
-        insurance: '0',
-      }
+    : { ...emptyForm(), principal: decimal(Math.abs(props.account?.initialBalance ?? 0)) }
+}
+
+/** Récurrences qui peuvent porter les mensualités : les virements vers ce compte, puis les autres. */
+async function loadRecurrences() {
+  const { data } = await api.GET('/api/recurrences')
+  const accountId = props.account?.id
+  recurrences.value = (data ?? [])
+    .slice()
+    .sort((a, b) => Number(b.toAccountId === accountId) - Number(a.toAccountId === accountId))
+    .map((r) => ({ title: r.label, value: r.id }))
 }
 
 function cancelEdit() {
@@ -89,11 +148,17 @@ async function load() {
   fill(loan.value)
 }
 
+watch(editing, (on) => {
+  if (on) void loadRecurrences()
+})
+
 watch(visible, (open) => {
   if (!open) return
   loan.value = null
   confirmDelete.value = false
   showAll.value = false
+  byYear.value = false
+  void reference.load()
   void load()
 })
 
@@ -112,6 +177,13 @@ async function save() {
           durationMonths: Number(form.value.months),
           firstPaymentDate: form.value.firstPaymentDate,
           monthlyInsurance: parseAmount(form.value.insurance) ?? 0,
+          lender: form.value.lender.trim() || null,
+          reference: form.value.reference.trim() || null,
+          purpose: form.value.purpose.trim() || null,
+          effectiveRate: form.value.effectiveRate.trim() ? parseRate(form.value.effectiveRate) : null,
+          fees: parseAmount(form.value.fees) ?? 0,
+          paymentAccountId: form.value.paymentAccountId,
+          recurrenceId: form.value.recurrenceId,
         },
       }),
     )
@@ -121,6 +193,26 @@ async function save() {
     error.value = e instanceof ApiError ? e.message : 'Enregistrement impossible.'
   } finally {
     saving.value = false
+  }
+}
+
+/** Crée la récurrence des mensualités restantes (A13) : virement du compte de prélèvement vers le crédit. */
+async function createRecurrence() {
+  if (!props.account || !loan.value) return
+  creatingRecurrence.value = true
+  error.value = null
+  try {
+    loan.value = await unwrap(
+      api.POST('/api/accounts/{accountId}/loan/recurrence', {
+        params: { path: { accountId: props.account.id } },
+        headers: ifMatch(loan.value.version),
+      }),
+    )
+    emit('changed')
+  } catch (e) {
+    error.value = e instanceof ApiError ? e.message : 'Création de la récurrence impossible.'
+  } finally {
+    creatingRecurrence.value = false
   }
 }
 
@@ -186,42 +278,138 @@ async function remove() {
             rounded
             class="mb-2"
           />
+          <p
+            v-if="contractLine(loan)"
+            class="text-body-2 font-weight-medium mb-1"
+            data-testid="loan-contract"
+          >
+            {{ contractLine(loan) }}
+          </p>
           <p class="text-body-2 mb-1">{{ loanSummary(loan) }}.</p>
-          <p class="text-body-2 text-medium-emphasis mb-4">
-            {{ formatAmount(loan.principal) }} à {{ formatRate(loan.annualRate) }} sur
-            {{ durationLabel(loan.durationMonths) }} · intérêts {{ formatAmount(loan.totalInterest) }} ·
+          <p class="text-body-2 text-medium-emphasis mb-1">
+            {{ formatAmount(loan.principal) }} à {{ formatRate(loan.annualRate) }}
+            <template v-if="loan.effectiveRate !== null && loan.effectiveRate !== undefined">
+              (TAEG {{ formatRate(loan.effectiveRate) }})
+            </template>
+            sur {{ durationLabel(loan.durationMonths) }} · intérêts {{ formatAmount(loan.totalInterest) }} ·
             assurance {{ formatAmount(loan.totalInsurance) }}
+            <template v-if="loan.fees > 0"> · frais {{ formatAmount(loan.fees) }}</template>
+          </p>
+          <p class="text-body-2 text-medium-emphasis mb-4" data-testid="loan-next">
+            <template v-if="loan.nextPaymentDate">
+              {{ remainingInstallments(loan) }} mensualité(s) restante(s) · prochaine le
+              {{ formatDate(loan.nextPaymentDate) }} ({{ formatAmount(loan.nextPaymentAmount ?? 0) }}) · reste
+              à payer en intérêts et assurance {{ formatAmount(loan.remainingCost) }}
+            </template>
+            <template v-else>Crédit remboursé.</template>
+            <template v-if="loan.paymentAccountId">
+              · prélevé sur {{ loan.paymentAccountName ?? 'un compte non visible' }}
+            </template>
           </p>
 
-          <v-table density="compact" data-testid="loan-schedule">
+          <div class="mb-4" data-testid="loan-recurrence">
+            <template v-if="loan.recurrenceId">
+              <div class="text-body-2">
+                Mensualités portées par la récurrence « {{ loan.recurrenceLabel }} ».
+              </div>
+              <v-alert
+                v-if="loan.recurrenceIssues.length"
+                type="warning"
+                variant="tonal"
+                density="compact"
+                class="mt-2"
+              >
+                <div v-for="issue in loan.recurrenceIssues" :key="issue">{{ issue }}</div>
+              </v-alert>
+            </template>
+            <template v-else-if="loan.nextPaymentDate">
+              <div class="text-body-2 text-medium-emphasis">
+                {{
+                  loan.paymentAccountId
+                    ? 'Aucune récurrence : les mensualités n’apparaissent pas dans la prévision.'
+                    : 'Indiquez le compte de prélèvement pour créer la récurrence des mensualités.'
+                }}
+              </div>
+              <v-btn
+                v-if="canCreateRecurrence"
+                class="mt-2"
+                color="primary"
+                variant="tonal"
+                size="small"
+                :loading="creatingRecurrence"
+                data-testid="loan-create-recurrence"
+                @click="createRecurrence"
+              >
+                Créer la récurrence ({{ remainingInstallments(loan) }} virements de
+                {{ formatAmount(loan.paymentWithInsurance) }})
+              </v-btn>
+            </template>
+          </div>
+
+          <v-btn-toggle v-model="byYear" mandatory density="compact" variant="outlined" class="mb-2">
+            <v-btn :value="false" size="small">Mensualités</v-btn>
+            <v-btn :value="true" size="small">Par année</v-btn>
+          </v-btn-toggle>
+          <v-table v-if="byYear" density="compact" data-testid="loan-years">
             <thead>
               <tr>
-                <th>N°</th>
-                <th>Date</th>
-                <th class="text-right">Mensualité</th>
+                <th>Année</th>
+                <th class="text-right">Mensualités</th>
                 <th class="text-right">Intérêts</th>
+                <th class="text-right">Assurance</th>
                 <th class="text-right">Capital</th>
-                <th class="text-right">Restant dû</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="i in rows" :key="i.number" :class="{ 'text-medium-emphasis': i.date <= today }">
-                <td>{{ i.number }}</td>
-                <td>{{ formatDate(i.date) }}</td>
-                <td class="text-right">{{ formatAmount(i.payment + i.insurance) }}</td>
-                <td class="text-right">{{ formatAmount(i.interest) }}</td>
-                <td class="text-right">{{ formatAmount(i.principal) }}</td>
-                <td class="text-right">{{ formatAmount(i.remaining) }}</td>
+              <tr v-for="y in years" :key="y.year">
+                <td>
+                  {{ y.year }} <span class="text-medium-emphasis">({{ y.count }})</span>
+                </td>
+                <td class="text-right">{{ formatAmount(y.payment) }}</td>
+                <td class="text-right">{{ formatAmount(y.interest) }}</td>
+                <td class="text-right">{{ formatAmount(y.insurance) }}</td>
+                <td class="text-right">{{ formatAmount(y.principal) }}</td>
               </tr>
             </tbody>
           </v-table>
-          <v-btn variant="text" size="small" class="mt-2" @click="showAll = !showAll">
-            {{
-              showAll
-                ? 'Autour d’aujourd’hui seulement'
-                : `Tout le tableau (${loan.schedule.length} mensualités)`
-            }}
-          </v-btn>
+          <template v-else>
+            <v-table density="compact" data-testid="loan-schedule">
+              <thead>
+                <tr>
+                  <th>N°</th>
+                  <th>Date</th>
+                  <th class="text-right">Mensualité</th>
+                  <th class="text-right">Intérêts</th>
+                  <th class="text-right">Capital</th>
+                  <th class="text-right">Restant dû</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="i in rows"
+                  :key="i.number"
+                  :class="{
+                    'text-medium-emphasis': i.date <= today,
+                    'next-installment font-weight-bold': i.number === nextNumber,
+                  }"
+                >
+                  <td>{{ i.number }}</td>
+                  <td>{{ formatDate(i.date) }}</td>
+                  <td class="text-right">{{ formatAmount(i.payment + i.insurance) }}</td>
+                  <td class="text-right">{{ formatAmount(i.interest) }}</td>
+                  <td class="text-right">{{ formatAmount(i.principal) }}</td>
+                  <td class="text-right">{{ formatAmount(i.remaining) }}</td>
+                </tr>
+              </tbody>
+            </v-table>
+            <v-btn variant="text" size="small" class="mt-2" @click="showAll = !showAll">
+              {{
+                showAll
+                  ? 'Autour d’aujourd’hui seulement'
+                  : `Tout le tableau (${loan.schedule.length} mensualités)`
+              }}
+            </v-btn>
+          </template>
         </template>
 
         <v-form v-else-if="editing" v-model="valid" @submit.prevent="save">
@@ -273,6 +461,61 @@ async function remove() {
                 :rules="[required, amountRule]"
               />
             </v-col>
+            <v-col cols="12" sm="6">
+              <v-text-field
+                v-model="form.effectiveRate"
+                label="TAEG (facultatif)"
+                suffix="%"
+                inputmode="decimal"
+                :rules="[optionalRateRule]"
+              />
+            </v-col>
+            <v-col cols="12" sm="6">
+              <v-text-field
+                v-model="form.fees"
+                label="Frais de dossier"
+                suffix="€"
+                inputmode="decimal"
+                :rules="[required, amountRule]"
+              />
+            </v-col>
+          </v-row>
+          <div class="text-subtitle-2 mt-2 mb-2">Contrat</div>
+          <v-row dense>
+            <v-col cols="12" sm="6">
+              <v-text-field v-model="form.lender" label="Prêteur" counter="100" maxlength="100" />
+            </v-col>
+            <v-col cols="12" sm="6">
+              <v-text-field
+                v-model="form.reference"
+                label="Référence du contrat"
+                counter="60"
+                maxlength="60"
+              />
+            </v-col>
+            <v-col cols="12">
+              <v-text-field v-model="form.purpose" label="Objet du crédit" counter="200" maxlength="200" />
+            </v-col>
+            <v-col cols="12" sm="6">
+              <v-select
+                v-model="form.paymentAccountId"
+                :items="paymentAccounts"
+                label="Compte de prélèvement"
+                hint="Compte courant d'où partent les mensualités"
+                persistent-hint
+                clearable
+              />
+            </v-col>
+            <v-col cols="12" sm="6">
+              <v-autocomplete
+                v-model="form.recurrenceId"
+                :items="recurrences"
+                label="Récurrence des mensualités"
+                hint="Laissez vide pour la créer ensuite depuis le crédit"
+                persistent-hint
+                clearable
+              />
+            </v-col>
           </v-row>
           <button type="submit" hidden />
         </v-form>
@@ -307,3 +550,9 @@ async function remove() {
     </v-card>
   </v-dialog>
 </template>
+
+<style scoped>
+.next-installment td {
+  border-top: 2px solid rgb(var(--v-theme-primary));
+}
+</style>

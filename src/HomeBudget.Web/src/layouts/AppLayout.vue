@@ -26,6 +26,7 @@ import {
   mdiHomeOutline,
   mdiPlus,
   mdiRepeat,
+  mdiCashClock,
   mdiScaleBalance,
   mdiShapeOutline,
   mdiLogout,
@@ -133,6 +134,7 @@ const navigation = computed(() =>
       bottom: false,
     },
     { title: 'Objectifs', icon: mdiPiggyBankOutline, to: { name: 'savings' }, exact: true, bottom: false },
+    { title: 'Prêts', icon: mdiCashClock, to: { name: 'loans' }, exact: true, bottom: false },
     { title: 'Abonnements', icon: mdiRepeat, to: { name: 'subscriptions' }, exact: true, bottom: false },
     {
       title: 'Rapprochement',

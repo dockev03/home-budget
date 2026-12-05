@@ -226,8 +226,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IHttpCo
             ConfigureAudit(e);
             // Taux en pourcentage à 4 décimales : stocké en dix-millièmes, et non en centimes comme les montants.
             e.Property(l => l.AnnualRate).HasConversion(new ScaledDecimalConverter(Loan.RateDecimals));
+            e.Property(l => l.EffectiveRate).HasConversion(new ScaledDecimalConverter(Loan.RateDecimals));
+            e.Property(l => l.Lender).HasMaxLength(Loan.LenderMaxLength);
+            e.Property(l => l.Reference).HasMaxLength(Loan.ReferenceMaxLength);
+            e.Property(l => l.Purpose).HasMaxLength(Loan.PurposeMaxLength);
             // Les conditions du crédit (A8) disparaissent avec leur compte, et suivent sa visibilité (R8).
             e.HasOne<Account>().WithMany().HasForeignKey(l => l.AccountId).OnDelete(DeleteBehavior.Cascade);
+            // Le compte de prélèvement et la récurrence des mensualités (A13) se détachent s'ils sont supprimés.
+            e.HasOne<Account>().WithMany().HasForeignKey(l => l.PaymentAccountId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<Recurrence>().WithMany().HasForeignKey(l => l.RecurrenceId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(l => l.AccountId).IsUnique();
             e.HasQueryFilter(l => SeesAllAccounts || Accounts.Any(a => a.Id == l.AccountId));
         });

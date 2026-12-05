@@ -68,6 +68,14 @@ public sealed class LoanSchedule
     /// <summary>Nombre de mensualités échues à la fin du jour <paramref name="date"/>.</summary>
     public int PaidCountAt(DateOnly date) => Installments.Count(i => i.Date <= date);
 
+    /// <summary>Prochaine mensualité après le jour <paramref name="date"/>, null si le crédit est remboursé.</summary>
+    public LoanInstallment? NextAfter(DateOnly date) =>
+        Installments.FirstOrDefault(i => i.Date > date) is { Number: > 0 } next ? next : null;
+
+    /// <summary>Intérêts et assurance des mensualités qui restent à payer après le jour <paramref name="date"/> (A13).</summary>
+    public decimal RemainingCostAfter(DateOnly date) =>
+        Installments.Where(i => i.Date > date).Sum(i => i.Interest + i.Insurance);
+
     private static decimal Round(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
 
     private static decimal Power(decimal value, int exponent)
